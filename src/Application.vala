@@ -9,6 +9,7 @@ public class Byte.Application : Adw.Application {
     public Byte.Services.Player player { get; private set; }
 
     private Byte.Services.Mpris mpris;
+    private Byte.Services.Notifications notifications;
 
     public Application () {
         Object (
@@ -29,6 +30,8 @@ public class Byte.Application : Adw.Application {
 
         mpris = new Byte.Services.Mpris (this, player);
         mpris.start ();
+
+        notifications = new Byte.Services.Notifications (this, player);
 
         var provider = new Gtk.CssProvider ();
         provider.load_from_resource ("/io/github/alainm23/byte/stylesheet.css");
