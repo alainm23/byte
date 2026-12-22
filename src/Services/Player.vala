@@ -14,6 +14,12 @@ public class Byte.Services.Player : Object {
     public string? artwork_url { get; private set; default = null; }
     public bool playing { get; private set; default = false; }
     public bool loading { get; private set; default = false; }
+    public bool shuffle { get; set; default = false; }
+
+    // MusicKit reports the item under the id it was queued with, a catalog or a library one,
+    // so both are kept to recognize the song in the library.
+    public string? current_id { get; private set; default = null; }
+    public string? current_catalog_id { get; private set; default = null; }
     public double position { get; private set; default = 0; }
     public double duration { get; private set; default = 0; }
 
@@ -22,14 +28,20 @@ public class Byte.Services.Player : Object {
     public signal void track_changed ();
 
     private Byte.Engine engine;
+    private GLib.Settings settings;
 
     public Player (Byte.Engine engine) {
         this.engine = engine;
         engine.bridge_event.connect (on_bridge_event);
 
+        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
+        settings.bind ("shuffle", this, "shuffle", SettingsBindFlags.DEFAULT);
+
         // Any state change other than READY means Chrome was restarted and playback stopped.
         engine.notify["state"].connect (() => {
             if (engine.state != Byte.EngineState.READY) {
+                current_id = null;
+                current_catalog_id = null;
                 has_track = false;
                 playing = false;
                 loading = false;
@@ -38,16 +50,62 @@ public class Byte.Services.Player : Object {
     }
 
     public void play_from (ListModel songs, uint position) {
-        var song = (Objects.Song?) songs.get_item (position);
-        if (song == null) {
+        if (position >= songs.get_n_items ()) {
             return;
         }
 
+        start (shuffle ? shuffled_queue (songs, position) : ordered_queue (songs, position));
+    }
+
+    public void play_all (ListModel songs, bool shuffled) {
+        uint count = songs.get_n_items ();
+        if (count == 0) {
+            return;
+        }
+
+        shuffle = shuffled;
+        play_from (songs, shuffled ? (uint) Random.int_range (0, (int32) count) : 0);
+    }
+
+    private static GenericArray<Objects.Song> ordered_queue (ListModel songs, uint position) {
         var queue = new GenericArray<Objects.Song> ();
         uint end = uint.min (songs.get_n_items (), position + QUEUE_LIMIT);
         for (uint i = position; i < end; i++) {
             queue.add ((Objects.Song) songs.get_item (i));
         }
+
+        return queue;
+    }
+
+    private static GenericArray<Objects.Song> shuffled_queue (ListModel songs, uint first) {
+        uint count = songs.get_n_items ();
+        var indices = new uint[count];
+        for (uint i = 0; i < count; i++) {
+            indices[i] = i;
+        }
+
+        indices[first] = 0;
+        indices[0] = first;
+
+        var queue = new GenericArray<Objects.Song> ();
+        queue.add ((Objects.Song) songs.get_item (first));
+
+        uint end = uint.min (count, QUEUE_LIMIT);
+        for (uint i = 1; i < end; i++) {
+            uint j = (uint) Random.int_range ((int32) i, (int32) count);
+            uint swap = indices[i];
+            indices[i] = indices[j];
+            indices[j] = swap;
+            queue.add ((Objects.Song) songs.get_item (indices[i]));
+        }
+
+        return queue;
+    }
+
+    private void start (GenericArray<Objects.Song> queue) {
+        var song = queue[0];
+        current_id = song.id;
+        current_catalog_id = song.catalog_id;
 
         title = song.title;
         artist = song.artist ?? "";
@@ -103,6 +161,18 @@ public class Byte.Services.Player : Object {
         });
     }
 
+    public bool is_current (Objects.Song song) {
+        if (!has_track || current_id == null) {
+            return false;
+        }
+
+        return matches_current (song.id) || (song.catalog_id != null && matches_current (song.catalog_id));
+    }
+
+    private bool matches_current (string id) {
+        return id == current_id || id == current_catalog_id;
+    }
+
     private void send_control (string action) {
         engine.control.begin (action, (obj, res) => {
             try {
@@ -144,6 +214,12 @@ public class Byte.Services.Player : Object {
             title = new_title;
             artist = get_string (data, "artist") ?? "";
             album = get_string (data, "album") ?? "";
+
+            string? new_id = get_string (data, "id");
+            if (new_id != null) {
+                current_catalog_id = get_string (data, "catalogId");
+                current_id = new_id;
+            }
 
             if (name == "nowPlayingItemDidChange") {
                 track_changed ();

@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 9;
+  const VERSION = 11;
   if (window.__byteBridge && window.__byteBridge.version === VERSION) return true;
 
   const instance = () => {
@@ -43,6 +43,9 @@ namespace Byte {
       title: item ? item.title : null,
       artist: item ? item.artistName : null,
       album: item ? item.albumName : null,
+      id: item ? String(item.id) : null,
+      catalogId: item && item.playParams && item.playParams.catalogId
+        ? String(item.playParams.catalogId) : null,
       artwork: item ? artworkUrl(item) : null
     };
   };
@@ -187,7 +190,8 @@ namespace Byte {
       const body = (response) =>
         response && response.data && !Array.isArray(response.data) ? response.data : response;
       const page = async (offset) =>
-        body(await mk.api.music('/v1/me/library/songs', { limit: PAGE_SIZE, offset }));
+        // Library songs carry no dateAdded; their included library albums do.
+        body(await mk.api.music('/v1/me/library/songs', { limit: PAGE_SIZE, offset, include: 'albums' }));
 
       const first = await page(0);
       const songs = (first.data || []).slice();

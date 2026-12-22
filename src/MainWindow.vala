@@ -20,7 +20,6 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             title: _("Byte"),
             default_width: 360,
             default_height: 560,
-            // Adw.Breakpoint needs a minimum window size.
             width_request: 300,
             height_request: 400
         );
@@ -61,6 +60,9 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         var songs_view = new Byte.SongsView ();
         songs_view.song_activated.connect ((songs, position) => {
             player.play_from (songs, position);
+        });
+        songs_view.play_requested.connect ((songs, shuffled) => {
+            player.play_all (songs, shuffled);
         });
 
         var toolbar_view = new Adw.ToolbarView ();

@@ -116,6 +116,7 @@ public class Byte.NowPlayingView : Adw.Bin {
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 18) {
             margin_start = 24,
             margin_end = 24,
+            margin_top = 36,
             margin_bottom = 24
         };
         box.append (artwork);
@@ -123,16 +124,7 @@ public class Byte.NowPlayingView : Adw.Bin {
         box.append (progress_box);
         box.append (controls_box);
 
-        var toolbar_view = new Adw.ToolbarView () {
-            content = box
-        };
-        toolbar_view.add_top_bar (new Adw.HeaderBar () {
-            show_title = false,
-            show_start_title_buttons = false,
-            show_end_title_buttons = false
-        });
-
-        child = toolbar_view;
+        child = box;
 
         player.bind_property ("title", title_label, "label", BindingFlags.SYNC_CREATE);
         player.bind_property ("artist", artist_label, "label", BindingFlags.SYNC_CREATE);
