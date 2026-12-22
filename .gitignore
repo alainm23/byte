@@ -5,3 +5,5 @@ build-dir/
 .flatpak/
 .cache/
 .agents/
+.kiro/
+build-flatpak/
