@@ -10,9 +10,12 @@ public class Byte.Services.Player : Object {
     public bool has_track { get; private set; default = false; }
     public string title { get; private set; default = ""; }
     public string artist { get; private set; default = ""; }
+    public string album { get; private set; default = ""; }
     public string? artwork_url { get; private set; default = null; }
     public bool playing { get; private set; default = false; }
     public bool loading { get; private set; default = false; }
+    public double position { get; private set; default = 0; }
+    public double duration { get; private set; default = 0; }
 
     public signal void error (string message);
 
@@ -46,7 +49,10 @@ public class Byte.Services.Player : Object {
 
         title = song.title;
         artist = song.artist ?? "";
+        album = song.album ?? "";
         artwork_url = song.artwork_url;
+        this.position = 0;
+        duration = song.duration_ms / 1000.0;
         has_track = true;
         loading = true;
 
@@ -69,6 +75,23 @@ public class Byte.Services.Player : Object {
         send_control ("next");
     }
 
+    public void previous () {
+        send_control ("previous");
+    }
+
+    public void seek (double seconds) {
+        position = seconds.clamp (0, duration);
+
+        engine.seek.begin ((int) position, (obj, res) => {
+            try {
+                engine.seek.end (res);
+            } catch (Error e) {
+                warning ("Seek failed: %s", e.message);
+                error (_("Playback control failed"));
+            }
+        });
+    }
+
     private void send_control (string action) {
         engine.control.begin (action, (obj, res) => {
             try {
@@ -81,7 +104,16 @@ public class Byte.Services.Player : Object {
     }
 
     private void on_bridge_event (string name, Json.Object? data) {
-        if (data == null || (name != "playbackStateDidChange" && name != "nowPlayingItemDidChange")) {
+        if (data == null) {
+            return;
+        }
+
+        if (name == "playbackTimeDidChange") {
+            update_time (data);
+            return;
+        }
+
+        if (name != "playbackStateDidChange" && name != "nowPlayingItemDidChange") {
             return;
         }
 
@@ -100,7 +132,19 @@ public class Byte.Services.Player : Object {
 
             title = new_title;
             artist = get_string (data, "artist") ?? "";
+            album = get_string (data, "album") ?? "";
         }
+
+        update_time (data);
+    }
+
+    private void update_time (Json.Object data) {
+        double new_duration = data.get_double_member_with_default ("duration", 0);
+        if (new_duration > 0) {
+            duration = new_duration;
+        }
+
+        position = data.get_double_member_with_default ("position", position);
     }
 
     private static string? get_string (Json.Object json, string member) {

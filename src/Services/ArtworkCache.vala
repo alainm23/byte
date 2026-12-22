@@ -53,30 +53,38 @@ public class Byte.Services.ArtworkCache : Object {
         return url_template.replace ("{w}", pixels).replace ("{h}", pixels).replace ("{f}", "jpg");
     }
 
-    public Gdk.Texture? lookup (string url_template, int size) {
+    // Covers uploaded by the user come from a signed blobstore URL whose query changes on
+    // every request and expires after a day, so the query is left out of the cache key.
+    private static string cache_key (string url_template, int size) {
         string url = build_url (url_template, size);
-        var texture = memory.lookup (url);
+        int query = url.index_of_char ('?');
+        return "%s#%d".printf (query >= 0 ? url.substring (0, query) : url, size);
+    }
+
+    public Gdk.Texture? lookup (string url_template, int size) {
+        string key = cache_key (url_template, size);
+        var texture = memory.lookup (key);
         if (texture != null) {
-            touch (url);
+            touch (key);
         }
 
         return texture;
     }
 
     public async Gdk.Texture? load (string url_template, int size) {
-        string url = build_url (url_template, size);
+        string key = cache_key (url_template, size);
 
-        var cached = memory.lookup (url);
+        var cached = memory.lookup (key);
         if (cached != null) {
-            touch (url);
+            touch (key);
             return cached;
         }
 
-        var request = in_flight.lookup (url);
+        var request = in_flight.lookup (key);
         if (request == null) {
             request = new Request ();
-            in_flight[url] = request;
-            fetch.begin (url, request);
+            in_flight[key] = request;
+            fetch.begin (url_template, size, key, request);
         }
 
         if (!request.done) {
@@ -90,9 +98,10 @@ public class Byte.Services.ArtworkCache : Object {
         return request.texture;
     }
 
-    private async void fetch (string url, Request request) {
+    private async void fetch (string url_template, int size, string key, Request request) {
+        string url = build_url (url_template, size);
         var file = File.new_for_path (Path.build_filename (
-            cache_dir, Checksum.compute_for_string (ChecksumType.SHA1, url)
+            cache_dir, Checksum.compute_for_string (ChecksumType.SHA1, key)
         ));
 
         Bytes? bytes = null;
@@ -104,6 +113,12 @@ public class Byte.Services.ArtworkCache : Object {
 
         if (bytes == null) {
             bytes = yield download (url);
+
+            // Without a {w}x{h} template the CDN returns the full-size image.
+            if (bytes != null && !url_template.contains ("{w}")) {
+                bytes = yield scale_down (bytes, size);
+            }
+
             if (bytes != null) {
                 try {
                     string new_etag;
@@ -119,15 +134,29 @@ public class Byte.Services.ArtworkCache : Object {
         if (bytes != null) {
             try {
                 request.texture = Gdk.Texture.from_bytes (bytes);
-                remember (url, request.texture);
+                remember (key, request.texture);
             } catch (Error e) {
                 warning ("Could not decode artwork %s: %s", url, e.message);
             }
         }
 
-        in_flight.remove (url);
+        in_flight.remove (key);
         request.done = true;
         request.finished ();
+    }
+
+    private async Bytes? scale_down (Bytes bytes, int size) {
+        try {
+            var stream = new MemoryInputStream.from_bytes (bytes);
+            var pixbuf = yield new Gdk.Pixbuf.from_stream_at_scale_async (stream, size, size, true, null);
+
+            uint8[] buffer;
+            pixbuf.save_to_bufferv (out buffer, "png", {}, {});
+            return new Bytes (buffer);
+        } catch (Error e) {
+            warning ("Could not scale artwork: %s", e.message);
+            return bytes;
+        }
     }
 
     private async Bytes? download (string url) {
@@ -171,22 +200,22 @@ public class Byte.Services.ArtworkCache : Object {
         Idle.add ((owned) waiter.callback);
     }
 
-    private void remember (string url, Gdk.Texture texture) {
-        memory[url] = texture;
-        touch (url);
+    private void remember (string key, Gdk.Texture texture) {
+        memory[key] = texture;
+        touch (key);
 
         while (memory_order.length > MEMORY_ENTRIES) {
             memory.remove (memory_order.pop_head ());
         }
     }
 
-    private void touch (string url) {
+    private void touch (string key) {
         // Queue.remove () compares pointers, not string contents.
-        unowned List<string>? link = memory_order.find_custom (url, strcmp);
+        unowned List<string>? link = memory_order.find_custom (key, strcmp);
         if (link != null) {
             memory_order.delete_link (link);
         }
 
-        memory_order.push_tail (url);
+        memory_order.push_tail (key);
     }
 }

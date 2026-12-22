@@ -39,6 +39,16 @@ public class Byte.Widgets.Artwork : Adw.Bin {
         child = stack;
     }
 
+    // Uploaded covers have a plain URL instead of a {w}x{h} template, so the full-size image
+    // arrives and Gtk.Picture would request its natural size. The widget always asks for `size`.
+    public override void measure (Gtk.Orientation orientation, int for_size, out int minimum, out int natural,
+                                  out int minimum_baseline, out int natural_baseline) {
+        minimum = size;
+        natural = size;
+        minimum_baseline = -1;
+        natural_baseline = -1;
+    }
+
     public void load (string? url_template) {
         current_url = url_template;
 

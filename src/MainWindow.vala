@@ -70,14 +70,26 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         };
         content_stack.add_named (songs_view, "songs");
         toolbar_view.content = content_stack;
-        toolbar_view.add_bottom_bar (new Byte.Widgets.PlayerBar (player));
-        player.bind_property ("has-track", toolbar_view, "reveal-bottom-bars", BindingFlags.SYNC_CREATE);
+
+        // Clicking or dragging up the bottom bar opens the now playing sheet.
+        var player_sheet = new Adw.BottomSheet () {
+            content = toolbar_view,
+            bottom_bar = new Byte.Widgets.PlayerBar (player),
+            sheet = new Byte.NowPlayingView (player)
+        };
+        player.bind_property ("has-track", player_sheet, "reveal-bottom-bar", BindingFlags.SYNC_CREATE);
+        player.bind_property ("has-track", player_sheet, "can-open", BindingFlags.SYNC_CREATE);
+        player.notify["has-track"].connect (() => {
+            if (!player.has_track) {
+                player_sheet.open = false;
+            }
+        });
 
         var sidebar = new Byte.Widgets.Sidebar (engine);
 
         split_view = new Adw.OverlaySplitView () {
             sidebar = sidebar,
-            content = toolbar_view
+            content = player_sheet
         };
         split_view.bind_property ("show-sidebar", menu_button, "active",
             BindingFlags.SYNC_CREATE | BindingFlags.BIDIRECTIONAL);

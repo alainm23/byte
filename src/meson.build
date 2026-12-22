@@ -8,6 +8,7 @@ sources = [
   'Services/LibrarySync.vala',
   'Services/Player.vala',
   'Views/HomeView.vala',
+  'Views/NowPlayingView.vala',
   'Views/OnboardingView.vala',
   'Views/SessionView.vala',
   'Views/SongsView.vala',
@@ -27,7 +28,7 @@ backend_sources = files(
 executable(
   application_id,
   [sources, backend_sources, 'Backend/Engine.vala'],
-  dependencies: [glib_dep, gio_dep, gio_unix_dep, json_dep, sqlite3_dep, libsoup_dep, gtk_dep, libadwaita_dep],
+  dependencies: [glib_dep, gio_dep, gio_unix_dep, json_dep, sqlite3_dep, libsoup_dep, gdk_pixbuf_dep, gtk_dep, libadwaita_dep],
   vala_args: ['--target-glib=2.76'],
   install: true
 )
