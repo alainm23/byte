@@ -8,6 +8,7 @@ sources = [
   'Services/LibrarySync.vala',
   'Services/Player.vala',
   'Views/HomeView.vala',
+  'Views/NowPlayingView.vala',
   'Views/OnboardingView.vala',
   'Views/SessionView.vala',
   'Views/SongsView.vala',

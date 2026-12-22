@@ -6,6 +6,7 @@ data/io.github.alainm23.byte.gschema.xml
 src/Backend/Engine.vala
 src/MainWindow.vala
 src/Views/HomeView.vala
+src/Views/NowPlayingView.vala
 src/Views/OnboardingView.vala
 src/Views/SessionView.vala
 src/Views/SongsView.vala

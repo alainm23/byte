@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 7;
+  const VERSION = 8;
   if (window.__byteBridge && window.__byteBridge.version === VERSION) return true;
 
   const instance = () => {
@@ -42,6 +42,7 @@ namespace Byte {
       duration: mk.currentPlaybackDuration,
       title: item ? item.title : null,
       artist: item ? item.artistName : null,
+      album: item ? item.albumName : null,
       artwork: item ? artworkUrl(item) : null
     };
   };
@@ -153,6 +154,13 @@ namespace Byte {
       throw new Error('None of the songs could be played');
     },
 
+    async seek(seconds) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      await mk.seekToTime(seconds);
+      return true;
+    },
+
     async control(action) {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');
@@ -161,6 +169,8 @@ namespace Byte {
         if (mk.isPlaying) await mk.pause(); else await mk.play();
       } else if (action === 'next') {
         await mk.skipToNextItem();
+      } else if (action === 'previous') {
+        await mk.skipToPreviousItem();
       }
       return true;
     },

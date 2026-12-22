@@ -196,6 +196,10 @@ public class Byte.Engine : Object {
         yield run_bridge ("window.__byteBridge.playSongs(%s, %d)".printf (items_json, start_index), 60);
     }
 
+    public async void seek (int seconds) throws Error {
+        yield run_bridge ("window.__byteBridge.seek(%d)".printf (seconds));
+    }
+
     public async void control (string action) throws Error {
         string action_json = Json.to_string (new Json.Node.alloc ().init_string (action), false);
         yield run_bridge ("window.__byteBridge.control(%s)".printf (action_json));

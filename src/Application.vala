@@ -31,6 +31,17 @@ public class Byte.Application : Adw.Application {
                 border-radius: 6px;
                 background-color: alpha(currentColor, 0.08);
             }
+
+            .artwork.large {
+                border-radius: 12px;
+            }
+
+            /* The darkening overlay keeps white text readable on any artwork color. */
+            .now-playing.tinted {
+                color: white;
+                background-image: linear-gradient(to bottom, alpha(black, 0.15), alpha(black, 0.55));
+                transition: background-color 400ms ease-out;
+            }
         """);
         Gtk.StyleContext.add_provider_for_display (
             Gdk.Display.get_default (), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
