@@ -38,7 +38,6 @@ config_file = configure_file(
 )
 
 subdir('src')
-subdir('poc')
 subdir('data')
 subdir('po')
 

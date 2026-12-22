@@ -85,22 +85,6 @@ namespace Byte {
       return true;
     },
 
-    async play(kind, id) {
-      const mk = instance();
-      if (!mk) throw new Error('MusicKit is not ready');
-      const queue = { startPlaying: true };
-      queue[kind] = id;
-      await mk.setQueue(queue);
-      await mk.play();
-      return true;
-    },
-
-    async pause() {
-      const mk = instance();
-      if (mk) await mk.pause();
-      return true;
-    },
-
     // items: [{ catalog, library }]. setQueue fails as a whole when any id cannot be
     // resolved (e.g. not available in this storefront), so unresolved catalog ids are
     // retried with their library id and then dropped.
