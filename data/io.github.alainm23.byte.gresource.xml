@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/alainm23/byte">
+    <file alias="stylesheet.css" compressed="true">resources/stylesheet/stylesheet.css</file>
+  </gresource>
+</gresources>

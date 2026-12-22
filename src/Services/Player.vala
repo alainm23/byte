@@ -18,6 +18,7 @@ public class Byte.Services.Player : Object {
     public double duration { get; private set; default = 0; }
 
     public signal void error (string message);
+    public signal void seeked (double position);
 
     private Byte.Engine engine;
 
@@ -71,6 +72,14 @@ public class Byte.Services.Player : Object {
         send_control ("toggle");
     }
 
+    public void play () {
+        send_control ("play");
+    }
+
+    public void pause () {
+        send_control ("pause");
+    }
+
     public void next () {
         send_control ("next");
     }
@@ -81,6 +90,7 @@ public class Byte.Services.Player : Object {
 
     public void seek (double seconds) {
         position = seconds.clamp (0, duration);
+        seeked (position);
 
         engine.seek.begin ((int) position, (obj, res) => {
             try {

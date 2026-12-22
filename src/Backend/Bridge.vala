@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 8;
+  const VERSION = 9;
   if (window.__byteBridge && window.__byteBridge.version === VERSION) return true;
 
   const instance = () => {
@@ -171,6 +171,10 @@ namespace Byte {
         await mk.skipToNextItem();
       } else if (action === 'previous') {
         await mk.skipToPreviousItem();
+      } else if (action === 'play') {
+        await mk.play();
+      } else if (action === 'pause') {
+        await mk.pause();
       }
       return true;
     },

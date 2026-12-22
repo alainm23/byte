@@ -38,6 +38,13 @@ config_file = configure_file(
   output: 'Config.vala'
 )
 
+resources = gnome.compile_resources(
+  'byte-resources',
+  'data' / '@0@.gresource.xml'.format(application_id),
+  source_dir: 'data',
+  c_name: 'byte'
+)
+
 subdir('src')
 subdir('data')
 subdir('po')
