@@ -19,6 +19,7 @@ public class Byte.Services.Player : Object {
 
     public signal void error (string message);
     public signal void seeked (double position);
+    public signal void track_changed ();
 
     private Byte.Engine engine;
 
@@ -143,6 +144,10 @@ public class Byte.Services.Player : Object {
             title = new_title;
             artist = get_string (data, "artist") ?? "";
             album = get_string (data, "album") ?? "";
+
+            if (name == "nowPlayingItemDidChange") {
+                track_changed ();
+            }
         }
 
         update_time (data);

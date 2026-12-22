@@ -7,6 +7,7 @@ sources = [
   'Services/Database.vala',
   'Services/LibrarySync.vala',
   'Services/Mpris.vala',
+  'Services/Notifications.vala',
   'Services/Player.vala',
   'Views/HomeView.vala',
   'Views/NowPlayingView.vala',
