@@ -19,6 +19,7 @@ gio_unix_dep = dependency('gio-unix-2.0')
 json_dep = dependency('json-glib-1.0')
 sqlite3_dep = dependency('sqlite3')
 libsoup_dep = dependency('libsoup-3.0')
+gdk_pixbuf_dep = dependency('gdk-pixbuf-2.0')
 gtk_dep = dependency('gtk4')
 libadwaita_dep = dependency('libadwaita-1', version: '>= 1.7.0')
 
