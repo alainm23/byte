@@ -1,34 +1,38 @@
-icon_sizes = ['16', '24', '32', '48', '64', '128']
+desktop_file = i18n.merge_file(
+  input: 'io.github.alainm23.byte.desktop.in',
+  output: '@0@.desktop'.format(application_id),
+  type: 'desktop',
+  po_dir: meson.project_source_root() / 'po',
+  install: true,
+  install_dir: get_option('datadir') / 'applications',
+)
 
-foreach i : icon_sizes
-    install_data(
-        join_paths('icons', i, meson.project_name() + '.svg'),
-        install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', i + 'x' + i, 'apps')
-    )
-    install_data(
-        join_paths('icons', i, meson.project_name() + '.svg'),
-        install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', i + 'x' + i + '@2', 'apps')
-    )
-endforeach
+desktop_utils = find_program('desktop-file-validate', required: false)
+if desktop_utils.found()
+  test('Validate desktop file', desktop_utils, args: [desktop_file])
+endif
+
+appstream_file = i18n.merge_file(
+  input: 'io.github.alainm23.byte.metainfo.xml.in',
+  output: '@0@.metainfo.xml'.format(application_id),
+  po_dir: meson.project_source_root() / 'po',
+  install: true,
+  install_dir: get_option('datadir') / 'metainfo',
+)
+
+appstreamcli = find_program('appstreamcli', required: false)
+if appstreamcli.found()
+  test('Validate appstream file', appstreamcli,
+    args: ['validate', '--no-net', '--explain', appstream_file]
+  )
+endif
 
 install_data(
-    meson.project_name() + '.gschema.xml',
-    install_dir: join_paths(get_option('datadir'), 'glib-2.0', 'schemas')
+  '@0@.gschema.xml'.format(application_id),
+  install_dir: get_option('datadir') / 'glib-2.0' / 'schemas',
 )
 
-i18n.merge_file(
-  input: meson.project_name() + '.desktop.in',
-  output: meson.project_name() + '.desktop',
-  po_dir: join_paths(meson.source_root(), 'po', 'extra'),
-  type: 'desktop',
-  install: true,
-  install_dir: join_paths(get_option('datadir'), 'applications')
-)
+# Lets the uninstalled build find the schema through `meson devenv`.
+gnome.compile_schemas(depend_files: files('@0@.gschema.xml'.format(application_id)))
 
-i18n.merge_file(
-  input: meson.project_name() + '.appdata.xml.in',
-  output: meson.project_name() + '.appdata.xml',
-  po_dir: join_paths(meson.source_root(), 'po', 'extra'),
-  install: true,
-  install_dir: join_paths(get_option('datadir'), 'metainfo')
-)
+subdir('icons')

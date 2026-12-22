@@ -1,0 +1,13 @@
+# List of source files containing translatable strings.
+# Please keep this file sorted alphabetically.
+data/io.github.alainm23.byte.desktop.in
+data/io.github.alainm23.byte.metainfo.xml.in
+data/io.github.alainm23.byte.gschema.xml
+src/Backend/Engine.vala
+src/MainWindow.vala
+src/Views/HomeView.vala
+src/Views/OnboardingView.vala
+src/Views/SessionView.vala
+src/Views/SongsView.vala
+src/Widgets/PlayerBar.vala
+src/Widgets/Sidebar.vala

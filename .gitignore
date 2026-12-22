@@ -1,3 +1,9 @@
-*~
 build/
-
+_build/
+build-dir/
+.flatpak-builder/
+.flatpak/
+.cache/
+.agents/
+.kiro/
+build-flatpak/

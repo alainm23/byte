@@ -1,0 +1,6 @@
+namespace Byte.Config {
+    public const string APPLICATION_ID = @APPLICATION_ID@;
+    public const string GETTEXT_PACKAGE = @GETTEXT_PACKAGE@;
+    public const string LOCALEDIR = @LOCALEDIR@;
+    public const string VERSION = @VERSION@;
+}

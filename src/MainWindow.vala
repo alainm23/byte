@@ -1,201 +1,309 @@
-public class MainWindow : Gtk.Window {
-    private uint configure_id;
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Alain M. <https://github.com/alainm23>
+ */
 
-    private Widgets.HeaderBar headerbar;
-    private Widgets.MediaControl media_control;
+public class Byte.MainWindow : Adw.ApplicationWindow {
+    private Byte.Engine engine;
+    private GLib.Settings settings;
+    private Adw.ToastOverlay toast_overlay;
+    private Adw.BottomSheet bottom_sheet;
+    private Byte.SessionView session_view;
+    private Adw.WindowTitle window_title;
+    private Adw.OverlaySplitView split_view;
+    private Gtk.Stack content_stack;
+    private bool closing = false;
 
-    private Widgets.Welcome welcome_view;
-    private Views.Home home_view;
-
-    private Widgets.QuickFind quick_find;
-    private Widgets.Queue queue;
-
-    private Gtk.Stack main_stack;
-    private Gtk.Stack library_stack;
-
-    public MainWindow (Byte application) {
+    public MainWindow (Byte.Application application) {
         Object (
             application: application,
-            icon_name: "com.github.alainm23.byte",
-            title: "Byte"
+            title: _("Byte"),
+            default_width: 360,
+            default_height: 560,
+            // Adw.Breakpoint needs a minimum window size.
+            width_request: 300,
+            height_request: 400
         );
+
+        engine = application.engine;
+        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
+
+        settings.bind ("window-width", this, "default-width", SettingsBindFlags.DEFAULT);
+        settings.bind ("window-height", this, "default-height", SettingsBindFlags.DEFAULT);
+        if (settings.get_boolean ("window-maximized")) {
+            maximize ();
+        }
+        settings.bind ("window-maximized", this, "maximized", SettingsBindFlags.SET);
+
+        build_ui ();
     }
 
-    construct {
-        get_style_context ().add_class ("rounded");
+    private void build_ui () {
+        var menu_button = new Gtk.ToggleButton () {
+            icon_name = "open-menu-symbolic",
+            tooltip_text = _("Main Menu")
+        };
 
-        headerbar = new Widgets.HeaderBar ();
+        var search_button = new Gtk.Button.from_icon_name ("system-search-symbolic") {
+            tooltip_text = _("Search")
+        };
 
-        headerbar.show_quick_find.connect (() => {
-            quick_find.reveal = true;
+        window_title = new Adw.WindowTitle (_("Songs"), "");
+
+        var header_bar = new Adw.HeaderBar () {
+            title_widget = window_title
+        };
+        header_bar.pack_start (menu_button);
+        header_bar.pack_end (search_button);
+
+        var player = ((Byte.Application) application).player;
+
+        var songs_view = new Byte.SongsView ();
+        songs_view.song_activated.connect ((songs, position) => {
+            player.play_from (songs, position);
         });
 
-        set_titlebar (headerbar);
+        var toolbar_view = new Adw.ToolbarView ();
+        toolbar_view.add_top_bar (header_bar);
+        content_stack = new Gtk.Stack () {
+            transition_type = Gtk.StackTransitionType.CROSSFADE
+        };
+        content_stack.add_named (songs_view, "songs");
+        toolbar_view.content = content_stack;
+        toolbar_view.add_bottom_bar (new Byte.Widgets.PlayerBar (player));
+        player.bind_property ("has-track", toolbar_view, "reveal-bottom-bars", BindingFlags.SYNC_CREATE);
 
-        // Media control
-        media_control = new Widgets.MediaControl ();
+        var sidebar = new Byte.Widgets.Sidebar (engine);
 
-        // Media Stack
-        library_stack = new Gtk.Stack ();
-        library_stack.expand = true;
-        Byte.navCtrl.stack = library_stack;
+        split_view = new Adw.OverlaySplitView () {
+            sidebar = sidebar,
+            content = toolbar_view
+        };
+        split_view.bind_property ("show-sidebar", menu_button, "active",
+            BindingFlags.SYNC_CREATE | BindingFlags.BIDIRECTIONAL);
 
-        home_view = new Views.Home ();
-        Byte.navCtrl.add_named (home_view, "home_view");
+        var breakpoint = new Adw.Breakpoint (Adw.BreakpointCondition.parse ("max-width: 600sp"));
+        breakpoint.add_setter (split_view, "collapsed", true);
+        breakpoint.add_setter (split_view, "show-sidebar", false);
+        add_breakpoint (breakpoint);
 
-        var library_view = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        library_view.pack_start (media_control, false, false, 0);
-        library_view.pack_start (new Gtk.Separator (Gtk.Orientation.HORIZONTAL), false, false, 0);
-        library_view.pack_start (library_stack, true, true, 0);
-
-        // Welcome
-        welcome_view = new Widgets.Welcome ();
-
-        var welcome_scrolled = new Gtk.ScrolledWindow (null, null);
-        welcome_scrolled.hscrollbar_policy = Gtk.PolicyType.NEVER;
-        welcome_scrolled.expand = true;
-        welcome_scrolled.add (welcome_view);
-
-        main_stack = new Gtk.Stack ();
-        main_stack.expand = true;
-        main_stack.transition_type = Gtk.StackTransitionType.SLIDE_LEFT_RIGHT;
-
-        main_stack.add_named (welcome_scrolled, "welcome_view");
-        main_stack.add_named (library_view, "library_view");
-
-        quick_find = new Widgets.QuickFind ();
-        queue = new Widgets.Queue ();
-
-        var overlay = new Gtk.Overlay ();
-        overlay.add_overlay (quick_find);
-        overlay.add_overlay (queue);
-        overlay.add (main_stack);
-
-        add (overlay);
-
-        Byte.utils.quick_find_toggled.connect (() => {
-            quick_find.reveal = !quick_find.reveal;
-        });
-        
-        Byte.utils.hide_quick_find.connect (() => {
-            quick_find.reveal = false;
-        });
-
-        Timeout.add (200, () => {
-            if (Byte.database.is_database_empty ()) {
-                main_stack.visible_child_name = "welcome_view";
-                headerbar.visible_ui = false;
-            } else {
-                main_stack.visible_child_name = "library_view";
-
-                Byte.navCtrl.go_root ();
-                headerbar.visible_ui = true;
-                
-
-                if (Byte.settings.get_boolean ("sync-files")) {
-                    Byte.scan_service.scan_local_files (Byte.settings.get_string ("library-location"));
-                }
-            }
-
-            return false;
-        });
-
-        welcome_view.selected.connect ((index) => {
-            string folder;
-            if (index == 0) {
-                folder = "file://" + GLib.Environment.get_user_special_dir (GLib.UserDirectory.MUSIC);
-            } else {
-                folder = Byte.scan_service.choose_folder (this);
-            }
-
-            if (folder != null) {
-                headerbar.visible_ui = true;
-
-                Byte.settings.set_string ("library-location", folder);
-                Byte.scan_service.scan_local_files (folder);
-
-                main_stack.visible_child_name = "library_view";
-                Byte.navCtrl.go_root ();
+        sidebar.section_activated.connect ((name, title) => {
+            show_section (name, title);
+            if (split_view.collapsed) {
+                split_view.show_sidebar = false;
             }
         });
 
-        Byte.database.reset_library.connect (() => {
-            main_stack.visible_child_name = "welcome_view";
-            headerbar.visible_ui = false;
-        });
+        toast_overlay = new Adw.ToastOverlay () {
+            child = split_view
+        };
 
-        delete_event.connect (() => {
-            if (Byte.settings.get_boolean ("play-in-background")) {
-                if (Byte.player.player_state == Gst.State.PLAYING) {
-                    return hide_on_delete ();
-                } else {
-                    return false;
-                }
-            } else {
+        add_account_actions ();
+
+        bottom_sheet = new Adw.BottomSheet () {
+            content = toast_overlay,
+            can_close = false,
+            show_drag_handle = false
+        };
+
+        content = bottom_sheet;
+
+        player.error.connect (show_toast);
+
+        session_view = new Byte.SessionView ();
+
+        engine.notify["state"].connect (on_engine_state_changed);
+
+        var library_sync = ((Byte.Application) application).library_sync;
+        library_sync.notify["syncing"].connect (update_subtitle);
+        library_sync.notify["loaded"].connect (update_subtitle);
+        library_sync.notify["failed"].connect (update_subtitle);
+        Services.Database.get_default ().songs_changed.connect (update_subtitle);
+        update_subtitle ();
+
+        // A graceful Chrome shutdown is needed for the session to be saved.
+        close_request.connect (() => {
+            if (closing) {
                 return false;
             }
-        });
 
-        Byte.scan_service.sync_started.connect (() => {
-            Granite.Services.Application.set_progress_visible.begin (true, (obj, res) => {
-                try {
-                    Granite.Services.Application.set_progress_visible.end (res);
-                } catch (GLib.Error e) {
-                    critical (e.message);
-                }
+            closing = true;
+            visible = false;
+            engine.shutdown.begin ((obj, res) => {
+                engine.shutdown.end (res);
+                close ();
             });
-        });
 
-        Byte.scan_service.sync_finished.connect (() => {
-            Granite.Services.Application.set_progress_visible.begin (false, (obj, res) => {
-                try {
-                    Granite.Services.Application.set_progress_visible.end (res);
-                } catch (GLib.Error e) {
-                    critical (e.message);
-                }
-            });
-        });
-
-        Byte.scan_service.sync_progress.connect ((fraction) => {
-            Granite.Services.Application.set_progress.begin (fraction, (obj, res) => {
-                try {
-                    Granite.Services.Application.set_progress.end (res);
-                } catch (GLib.Error e) {
-                    critical (e.message);
-                }
-            });
+            return true;
         });
     }
 
-    public void open_file (File file) {
-        /*
-        if (file.get_uri ().has_prefix ("cdda://")) {
-            audio_cd_view.open_file (file);
-        } else if (!albums_view.open_file (Uri.unescape_string (file.get_uri ()))) {
-            library_manager.player.set_file (file);
-        }
-        */
-    }
-    
-    public override bool configure_event (Gdk.EventConfigure event) {
-        if (configure_id != 0) {
-            GLib.Source.remove (configure_id);
+    public void start () {
+        if (settings.get_boolean ("onboarding-completed")) {
+            show_session_sheet ();
+            engine.start.begin ();
+            return;
         }
 
-        configure_id = Timeout.add (100, () => {
-            configure_id = 0;
+        var onboarding = new Byte.OnboardingView ();
 
-            Gdk.Rectangle rect;
-            get_allocation (out rect);
-            Byte.settings.set ("window-size", "(ii)", rect.width, rect.height);
-
-            int root_x, root_y;
-            get_position (out root_x, out root_y);
-            Byte.settings.set ("window-position", "(ii)", root_x, root_y);
-
-            return false;
+        onboarding.sign_in_requested.connect (() => {
+            finish_onboarding ();
+            engine.sign_in.begin ();
         });
 
-        return base.configure_event (event);
+        onboarding.explore_requested.connect (() => {
+            finish_onboarding ();
+            engine.start.begin ();
+        });
+
+        bottom_sheet.sheet = onboarding;
+        bottom_sheet.open = true;
+    }
+
+    private void finish_onboarding () {
+        settings.set_boolean ("onboarding-completed", true);
+        show_session_sheet ();
+    }
+
+    private void show_session_sheet () {
+        session_view.update (engine.state);
+        bottom_sheet.sheet = session_view;
+        bottom_sheet.open = true;
+    }
+
+    private void on_engine_state_changed () {
+        switch (engine.state) {
+            case Byte.EngineState.STARTING:
+            case Byte.EngineState.SIGNING_IN:
+                if (bottom_sheet.sheet == session_view) {
+                    session_view.update (engine.state);
+                }
+                break;
+            case Byte.EngineState.ERROR:
+                close_session_sheet ();
+                show_toast (engine.error_message ?? _("Something went wrong"));
+                break;
+            case Byte.EngineState.READY:
+                close_session_sheet ();
+                ((Byte.Application) application).library_sync.sync.begin (engine);
+                break;
+            default:
+                close_session_sheet ();
+                break;
+        }
+    }
+
+    private void show_section (string name, string title) {
+        // Sections without a page yet share a placeholder until they are built.
+        if (content_stack.get_child_by_name (name) == null) {
+            var placeholder = new Adw.StatusPage () {
+                icon_name = "applications-engineering-symbolic",
+                title = _("Coming Soon"),
+                description = _("This section is not available yet.")
+            };
+            placeholder.add_css_class ("compact");
+            content_stack.add_named (placeholder, name);
+        }
+
+        content_stack.visible_child_name = name;
+        window_title.title = title;
+        update_subtitle ();
+    }
+
+    private void show_about () {
+        var dialog = new Adw.AboutDialog () {
+            application_name = _("Byte"),
+            application_icon = Byte.Config.APPLICATION_ID,
+            developer_name = "Alain",
+            developers = { "Alain" },
+            version = Byte.Config.VERSION,
+            license_type = Gtk.License.GPL_3_0,
+            comments = _("A small and fast player for Apple Music. Byte is not affiliated with Apple.")
+        };
+
+        dialog.present (this);
+    }
+
+    private void add_account_actions () {
+        var about_action = new SimpleAction ("about", null);
+        about_action.activate.connect (show_about);
+        add_action (about_action);
+
+        var sign_in_action = new SimpleAction ("sign-in", null);
+        sign_in_action.activate.connect (() => {
+            split_view.show_sidebar = !split_view.collapsed;
+            show_session_sheet ();
+            engine.sign_in.begin ();
+        });
+        add_action (sign_in_action);
+
+        var sign_out_action = new SimpleAction ("sign-out", null);
+        sign_out_action.activate.connect (confirm_sign_out);
+        add_action (sign_out_action);
+    }
+
+    private void confirm_sign_out () {
+        var dialog = new Adw.AlertDialog (
+            _("Sign Out of Apple Music?"),
+            _("Your library will be removed from this computer. You can sign in again at any time.")
+        );
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("sign-out", _("Sign Out"));
+        dialog.set_response_appearance ("sign-out", Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.default_response = "cancel";
+        dialog.close_response = "cancel";
+
+        dialog.response.connect ((response) => {
+            if (response != "sign-out") {
+                return;
+            }
+
+            split_view.show_sidebar = !split_view.collapsed;
+            show_session_sheet ();
+            Services.Database.get_default ().replace_songs (new GenericArray<Objects.Song> ());
+            engine.sign_out.begin ();
+        });
+
+        dialog.present (this);
+    }
+
+    private void show_toast (string message) {
+        // Error messages are plain text and may contain characters that break markup.
+        toast_overlay.add_toast (new Adw.Toast (message) {
+            use_markup = false
+        });
+    }
+
+    private void update_subtitle () {
+        if (content_stack.visible_child_name != "songs") {
+            window_title.subtitle = "";
+            return;
+        }
+
+        var library_sync = ((Byte.Application) application).library_sync;
+
+        if (library_sync.syncing) {
+            if (library_sync.total > 0) {
+                window_title.subtitle = _("Syncing… %d of %d").printf (library_sync.loaded, library_sync.total);
+            } else {
+                window_title.subtitle = _("Syncing…");
+            }
+            return;
+        }
+
+        if (library_sync.failed) {
+            window_title.subtitle = _("Sync failed");
+            return;
+        }
+
+        int count = Services.Database.get_default ().get_songs_count ();
+        window_title.subtitle = count > 0 ? ngettext ("%d song", "%d songs", count).printf (count) : "";
+    }
+
+    private void close_session_sheet () {
+        if (bottom_sheet.sheet == session_view) {
+            bottom_sheet.open = false;
+        }
     }
 }
