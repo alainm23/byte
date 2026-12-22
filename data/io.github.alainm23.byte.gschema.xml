@@ -23,6 +23,30 @@
       <summary>Last known account avatar URL template</summary>
       <description>Shown while Apple Music is still connecting.</description>
     </key>
+    <key name="songs-sort-by" type="s">
+      <choices>
+        <choice value="date-added"/>
+        <choice value="title"/>
+        <choice value="artist"/>
+        <choice value="album"/>
+        <choice value="duration"/>
+      </choices>
+      <default>'date-added'</default>
+      <summary>Songs sort field</summary>
+    </key>
+    <key name="songs-sort-order" type="s">
+      <choices>
+        <choice value="ascending"/>
+        <choice value="descending"/>
+      </choices>
+      <default>'descending'</default>
+      <summary>Songs sort order</summary>
+    </key>
+    <key name="shuffle" type="b">
+      <default>false</default>
+      <summary>Shuffle</summary>
+      <description>Whether songs play in random order.</description>
+    </key>
     <key name="onboarding-completed" type="b">
       <default>false</default>
       <summary>Onboarding completed</summary>

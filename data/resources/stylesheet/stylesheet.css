@@ -12,3 +12,49 @@
     background-image: linear-gradient(to bottom, alpha(black, 0.15), alpha(black, 0.55));
     transition: background-color 400ms ease-out;
 }
+
+button.pill.small {
+    min-height: 28px;
+    padding: 2px 14px;
+    font-size: 0.9em;
+}
+
+.song-row.playing .title {
+    color: @accent_color;
+}
+
+.now-playing-indicator {
+    border-radius: 6px;
+    background-color: alpha(black, 0.45);
+}
+
+.now-playing-indicator .bar {
+    min-width: 3px;
+    min-height: 4px;
+    border-radius: 1px;
+    background-color: white;
+    animation: now-playing-bar 900ms ease-in-out infinite alternate;
+}
+
+/* Negative delays start each bar mid-cycle, so they move out of step from the first frame. */
+.now-playing-indicator .bar.second {
+    animation-delay: -300ms;
+}
+
+.now-playing-indicator .bar.third {
+    animation-delay: -600ms;
+}
+
+.now-playing-indicator.paused .bar {
+    animation-play-state: paused;
+}
+
+@keyframes now-playing-bar {
+    from {
+        min-height: 4px;
+    }
+
+    to {
+        min-height: 16px;
+    }
+}
