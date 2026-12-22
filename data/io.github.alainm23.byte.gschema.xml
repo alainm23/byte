@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="io.github.alainm23.byte">
+  <schema id="io.github.alainm23.byte" path="/io/github/alainm23/byte/">
+    <key name="window-width" type="i">
+      <default>360</default>
+      <summary>Most recent window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>560</default>
+      <summary>Most recent window height</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Whether the window was maximized on last run</summary>
+    </key>
+    <key name="account-name" type="s">
+      <default>''</default>
+      <summary>Last known account name</summary>
+      <description>Shown while Apple Music is still connecting.</description>
+    </key>
+    <key name="account-avatar-url" type="s">
+      <default>''</default>
+      <summary>Last known account avatar URL template</summary>
+      <description>Shown while Apple Music is still connecting.</description>
+    </key>
+    <key name="onboarding-completed" type="b">
+      <default>false</default>
+      <summary>Onboarding completed</summary>
+      <description>Whether the welcome steps were already shown.</description>
+    </key>
+  </schema>
+</schemalist>

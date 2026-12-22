@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Byte code style",
+      "trigger": "UserPromptSubmit",
+      "description": "Reminds the agent of the Byte repo code conventions.",
+      "action": {
+        "type": "agent",
+        "prompt": "For code in /home/alain/Documentos/byte: write all code, identifiers, log/error strings and comments in English. Add comments only where strictly necessary (non-obvious reasons, workarounds, protocol quirks), never to restate what the code does. Do not compile or run the app unless the user asks; the user builds and tests."
+      }
+    }
+  ]
+}

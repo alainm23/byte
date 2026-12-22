@@ -1,0 +1,13 @@
+[Desktop Entry]
+# Translators: Keep this string as `Byte`
+Name=Byte
+Comment=Compact Apple Music client
+Categories=GTK;GNOME;Audio;Music;Player;AudioVideo;
+Exec=io.github.alainm23.byte
+Icon=io.github.alainm23.byte
+Terminal=false
+Type=Application
+StartupNotify=true
+X-GNOME-Gettext-Domain=io.github.alainm23.byte
+# Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+Keywords=music;player;apple;
