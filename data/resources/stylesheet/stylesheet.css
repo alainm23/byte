@@ -1,0 +1,14 @@
+.artwork {
+    border-radius: 6px;
+    background-color: alpha(currentColor, 0.08);
+}
+
+.artwork.large {
+    border-radius: 12px;
+}
+
+.now-playing.tinted {
+    color: white;
+    background-image: linear-gradient(to bottom, alpha(black, 0.15), alpha(black, 0.55));
+    transition: background-color 400ms ease-out;
+}

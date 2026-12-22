@@ -8,6 +8,8 @@ public class Byte.Application : Adw.Application {
     public Byte.Services.LibrarySync library_sync { get; private set; }
     public Byte.Services.Player player { get; private set; }
 
+    private Byte.Services.Mpris mpris;
+
     public Application () {
         Object (
             application_id: Byte.Config.APPLICATION_ID,
@@ -25,24 +27,11 @@ public class Byte.Application : Adw.Application {
         base.startup ();
         Services.Database.get_default ().init_database ();
 
+        mpris = new Byte.Services.Mpris (this, player);
+        mpris.start ();
+
         var provider = new Gtk.CssProvider ();
-        provider.load_from_string ("""
-            .artwork {
-                border-radius: 6px;
-                background-color: alpha(currentColor, 0.08);
-            }
-
-            .artwork.large {
-                border-radius: 12px;
-            }
-
-            /* The darkening overlay keeps white text readable on any artwork color. */
-            .now-playing.tinted {
-                color: white;
-                background-image: linear-gradient(to bottom, alpha(black, 0.15), alpha(black, 0.55));
-                transition: background-color 400ms ease-out;
-            }
-        """);
+        provider.load_from_resource ("/io/github/alainm23/byte/stylesheet.css");
         Gtk.StyleContext.add_provider_for_display (
             Gdk.Display.get_default (), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         );
