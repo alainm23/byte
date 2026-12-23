@@ -9,8 +9,8 @@ public class Byte.Widgets.PlayerBar : Adw.Bin {
     private Gtk.Image play_icon;
     private Gtk.Stack play_stack;
 
-    public PlayerBar (Services.Player player) {
-        this.player = player;
+    construct {
+        player = Services.Player.get_default ();
 
         var title_label = new Gtk.Label (null) {
             xalign = 0,

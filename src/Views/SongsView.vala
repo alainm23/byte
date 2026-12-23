@@ -9,7 +9,6 @@ public class Byte.SongsView : Adw.Bin {
     private GLib.ListStore store;
     private Gtk.SortListModel sort_model;
     private Gtk.CustomSorter sorter;
-    private GLib.Settings settings;
     private Gtk.Stack stack;
     private Gtk.Revealer actions_revealer;
     private Gtk.MenuButton sort_button;
@@ -26,7 +25,6 @@ public class Byte.SongsView : Adw.Bin {
     public signal void play_requested (ListModel songs, bool shuffled);
 
     construct {
-        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
         store = new GLib.ListStore (typeof (Objects.Song));
         filter = new Gtk.CustomFilter ((item) => matches ((Objects.Song) item));
         sorter = new Gtk.CustomSorter ((a, b) => compare ((Objects.Song) a, (Objects.Song) b));
@@ -92,14 +90,14 @@ public class Byte.SongsView : Adw.Bin {
             results_stack.visible_child_name = sort_model.get_n_items () > 0 ? "results" : "no-results";
         });
 
-        settings.changed["songs-sort-by"].connect (update_sort);
-        settings.changed["songs-sort-order"].connect (update_sort);
+        Byte.Application.settings.changed["songs-sort-by"].connect (update_sort);
+        Byte.Application.settings.changed["songs-sort-order"].connect (update_sort);
         update_sort ();
 
         Services.Database.get_default ().songs_changed.connect (reload);
         reload ();
 
-        player = ((Byte.Application) GLib.Application.get_default ()).player;
+        player = Services.Player.get_default ();
         player.track_changed.connect (scroll_to_current);
     }
 
@@ -118,8 +116,8 @@ public class Byte.SongsView : Adw.Bin {
     }
 
     private void update_sort () {
-        sort_by = settings.get_string ("songs-sort-by");
-        descending = settings.get_string ("songs-sort-order") == "descending";
+        sort_by = Byte.Application.settings.get_string ("songs-sort-by");
+        descending = Byte.Application.settings.get_string ("songs-sort-order") == "descending";
         sort_button.icon_name = descending ? "view-sort-descending-symbolic" : "view-sort-ascending-symbolic";
         sorter.changed (Gtk.SorterChange.DIFFERENT);
         scroll_to_top ();
@@ -232,10 +230,10 @@ public class Byte.SongsView : Adw.Bin {
         filter_row.append (filter_entry);
         filter_row.append (sort_button);
 
-        var play_button = build_action_button ("media-playback-start-symbolic", _("Play"));
+        var play_button = new Widgets.PillButton ("media-playback-start-symbolic", _("Play"));
         play_button.add_css_class ("suggested-action");
 
-        var shuffle_button = build_action_button ("media-playlist-shuffle-symbolic", _("Shuffle"));
+        var shuffle_button = new Widgets.PillButton ("media-playlist-shuffle-symbolic", _("Shuffle"));
 
         play_button.clicked.connect (() => play_requested (sort_model, false));
         shuffle_button.clicked.connect (() => play_requested (sort_model, true));
@@ -263,24 +261,11 @@ public class Byte.SongsView : Adw.Bin {
         controls.append (actions_revealer);
 
         var actions = new SimpleActionGroup ();
-        actions.add_action (settings.create_action ("songs-sort-by"));
-        actions.add_action (settings.create_action ("songs-sort-order"));
+        actions.add_action (Byte.Application.settings.create_action ("songs-sort-by"));
+        actions.add_action (Byte.Application.settings.create_action ("songs-sort-order"));
         insert_action_group ("songs", actions);
 
         return controls;
-    }
-
-    private Gtk.Button build_action_button (string icon_name, string label) {
-        var button = new Gtk.Button () {
-            child = new Adw.ButtonContent () {
-                icon_name = icon_name,
-                label = label
-            }
-        };
-        button.add_css_class ("pill");
-        button.add_css_class ("small");
-
-        return button;
     }
 
     private GLib.Menu build_sort_menu () {

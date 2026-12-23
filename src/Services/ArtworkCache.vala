@@ -71,6 +71,31 @@ public class Byte.Services.ArtworkCache : Object {
         return texture;
     }
 
+    // The URL is kept on the avatar so a late answer for a recycled row is dropped.
+    public void load_avatar (Adw.Avatar avatar, string? url_template) {
+        avatar.set_data<string> ("byte-artwork-url", url_template ?? "");
+
+        if (url_template == null || url_template == "") {
+            avatar.custom_image = null;
+            return;
+        }
+
+        int pixels = avatar.size * avatar.scale_factor;
+        var cached = lookup (url_template, pixels);
+        if (cached != null) {
+            avatar.custom_image = cached;
+            return;
+        }
+
+        avatar.custom_image = null;
+        load.begin (url_template, pixels, (obj, res) => {
+            var texture = load.end (res);
+            if (avatar.get_data<string> ("byte-artwork-url") == url_template) {
+                avatar.custom_image = texture;
+            }
+        });
+    }
+
     public async Gdk.Texture? load (string url_template, int size) {
         string key = cache_key (url_template, size);
 

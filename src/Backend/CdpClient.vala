@@ -18,14 +18,19 @@ public class Byte.CdpClient : Object {
     public signal void event_received (string method, Json.Object args, string? session_id);
     public signal void closed ();
 
+    public InputStream input_stream { get; construct; }
+    public OutputStream output { get; construct; }
+
     private DataInputStream input;
-    private OutputStream output;
     private int next_id = 1;
     private HashTable<int, PendingCall> pending = new HashTable<int, PendingCall> (direct_hash, direct_equal);
 
     public CdpClient (InputStream input_stream, OutputStream output_stream) {
+        Object (input_stream: input_stream, output: output_stream);
+    }
+
+    construct {
         input = new DataInputStream (input_stream);
-        output = output_stream;
     }
 
     public void start () {

@@ -42,6 +42,40 @@
       <default>'descending'</default>
       <summary>Songs sort order</summary>
     </key>
+    <key name="artists-sort-by" type="s">
+      <choices>
+        <choice value="name"/>
+        <choice value="songs"/>
+      </choices>
+      <default>'name'</default>
+      <summary>Artists sort field</summary>
+    </key>
+    <key name="artists-sort-order" type="s">
+      <choices>
+        <choice value="ascending"/>
+        <choice value="descending"/>
+      </choices>
+      <default>'ascending'</default>
+      <summary>Artists sort order</summary>
+    </key>
+    <key name="albums-sort-by" type="s">
+      <choices>
+        <choice value="date-added"/>
+        <choice value="title"/>
+        <choice value="artist"/>
+        <choice value="year"/>
+      </choices>
+      <default>'date-added'</default>
+      <summary>Albums sort field</summary>
+    </key>
+    <key name="albums-sort-order" type="s">
+      <choices>
+        <choice value="ascending"/>
+        <choice value="descending"/>
+      </choices>
+      <default>'descending'</default>
+      <summary>Albums sort order</summary>
+    </key>
     <key name="shuffle" type="b">
       <default>false</default>
       <summary>Shuffle</summary>

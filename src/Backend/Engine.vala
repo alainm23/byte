@@ -22,22 +22,29 @@ public class Byte.Engine : Object {
 
     public signal void bridge_event (string name, Json.Object? data);
 
+    private static Engine? _instance;
+    public static Engine get_default () {
+        if (_instance == null) {
+            _instance = new Engine ();
+        }
+
+        return _instance;
+    }
+
     private ChromeProcess? chrome = null;
     private CdpClient? cdp = null;
     private string? page_session = null;
     private bool chrome_closed = false;
     private string profile_dir;
-    private GLib.Settings settings;
 
-    public Engine () {
+    construct {
         profile_dir = Path.build_filename (
             Environment.get_user_data_dir (), Byte.Config.APPLICATION_ID, "chrome-profile"
         );
 
         // The page needs seconds to render the account; the last known one is shown meanwhile.
-        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
-        account_name = non_empty (settings.get_string ("account-name"));
-        account_avatar_url = non_empty (settings.get_string ("account-avatar-url"));
+        account_name = non_empty (Byte.Application.settings.get_string ("account-name"));
+        account_avatar_url = non_empty (Byte.Application.settings.get_string ("account-avatar-url"));
     }
 
     private static string? non_empty (string value) {
@@ -47,12 +54,12 @@ public class Byte.Engine : Object {
     private void set_account (string? name, string? avatar_url) {
         if (name != account_name) {
             account_name = name;
-            settings.set_string ("account-name", name ?? "");
+            Byte.Application.settings.set_string ("account-name", name ?? "");
         }
 
         if (avatar_url != account_avatar_url) {
             account_avatar_url = avatar_url;
-            settings.set_string ("account-avatar-url", avatar_url ?? "");
+            Byte.Application.settings.set_string ("account-avatar-url", avatar_url ?? "");
         }
     }
 
@@ -194,6 +201,24 @@ public class Byte.Engine : Object {
 
         string items_json = Json.to_string (builder.get_root (), false);
         yield run_bridge ("window.__byteBridge.playSongs(%s, %d)".printf (items_json, start_index), 60);
+    }
+
+    public async Json.Object fetch_home () throws Error {
+        var node = yield run_bridge ("window.__byteBridge.home()", 60);
+
+        if (node == null || node.get_node_type () != Json.NodeType.OBJECT) {
+            throw new IOError.INVALID_DATA ("Unexpected home response");
+        }
+
+        return node.get_object ();
+    }
+
+    public async void play_item (string kind, string id) throws Error {
+        yield run_bridge ("window.__byteBridge.playItem(%s, %s)".printf (to_js_string (kind), to_js_string (id)), 30);
+    }
+
+    private static string to_js_string (string value) {
+        return Json.to_string (new Json.Node.alloc ().init_string (value), false);
     }
 
     public async void seek (int seconds) throws Error {

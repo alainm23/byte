@@ -5,39 +5,35 @@
 
 public class Byte.MainWindow : Adw.ApplicationWindow {
     private Byte.Engine engine;
-    private GLib.Settings settings;
     private Adw.ToastOverlay toast_overlay;
     private Adw.BottomSheet bottom_sheet;
     private Byte.SessionView session_view;
     private Adw.WindowTitle window_title;
     private Adw.OverlaySplitView split_view;
     private Gtk.Stack content_stack;
+    private Adw.NavigationView navigation_view;
+    private Adw.NavigationPage root_page;
     private bool closing = false;
 
     public MainWindow (Byte.Application application) {
         Object (
             application: application,
             title: _("Byte"),
-            default_width: 360,
-            default_height: 560,
             width_request: 300,
             height_request: 400
         );
-
-        engine = application.engine;
-        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
-
-        settings.bind ("window-width", this, "default-width", SettingsBindFlags.DEFAULT);
-        settings.bind ("window-height", this, "default-height", SettingsBindFlags.DEFAULT);
-        if (settings.get_boolean ("window-maximized")) {
-            maximize ();
-        }
-        settings.bind ("window-maximized", this, "maximized", SettingsBindFlags.SET);
-
-        build_ui ();
     }
 
-    private void build_ui () {
+    construct {
+        engine = Byte.Engine.get_default ();
+
+        Byte.Application.settings.bind ("window-width", this, "default-width", SettingsBindFlags.DEFAULT);
+        Byte.Application.settings.bind ("window-height", this, "default-height", SettingsBindFlags.DEFAULT);
+        if (Byte.Application.settings.get_boolean ("window-maximized")) {
+            maximize ();
+        }
+        Byte.Application.settings.bind ("window-maximized", this, "maximized", SettingsBindFlags.SET);
+
         var menu_button = new Gtk.ToggleButton () {
             icon_name = "open-menu-symbolic",
             tooltip_text = _("Main Menu")
@@ -55,7 +51,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         header_bar.pack_start (menu_button);
         header_bar.pack_end (search_button);
 
-        var player = ((Byte.Application) application).player;
+        var player = Services.Player.get_default ();
 
         var songs_view = new Byte.SongsView ();
         songs_view.song_activated.connect ((songs, position) => {
@@ -71,13 +67,22 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             transition_type = Gtk.StackTransitionType.CROSSFADE
         };
         content_stack.add_named (songs_view, "songs");
+        content_stack.add_named (new Byte.HomeView (), "home");
         toolbar_view.content = content_stack;
+
+        // Detail pages bring their own header; the sections share the one above.
+        root_page = new Adw.NavigationPage (toolbar_view, _("Byte"));
+        navigation_view = new Adw.NavigationView ();
+        navigation_view.add (root_page);
+
+        content_stack.add_named (new Byte.ArtistsView (), "artists");
+        content_stack.add_named (new Byte.AlbumsView (), "albums");
 
         // Clicking or dragging up the bottom bar opens the now playing sheet.
         var player_sheet = new Adw.BottomSheet () {
-            content = toolbar_view,
-            bottom_bar = new Byte.Widgets.PlayerBar (player),
-            sheet = new Byte.NowPlayingView (player)
+            content = navigation_view,
+            bottom_bar = new Byte.Widgets.PlayerBar (),
+            sheet = new Byte.NowPlayingView ()
         };
         player.bind_property ("has-track", player_sheet, "reveal-bottom-bar", BindingFlags.SYNC_CREATE);
         player.bind_property ("has-track", player_sheet, "can-open", BindingFlags.SYNC_CREATE);
@@ -87,7 +92,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             }
         });
 
-        var sidebar = new Byte.Widgets.Sidebar (engine);
+        var sidebar = new Byte.Widgets.Sidebar ();
 
         split_view = new Adw.OverlaySplitView () {
             sidebar = sidebar,
@@ -113,6 +118,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         };
 
         add_account_actions ();
+        add_navigation_actions ();
 
         bottom_sheet = new Adw.BottomSheet () {
             content = toast_overlay,
@@ -128,7 +134,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
 
         engine.notify["state"].connect (on_engine_state_changed);
 
-        var library_sync = ((Byte.Application) application).library_sync;
+        var library_sync = Services.LibrarySync.get_default ();
         library_sync.notify["syncing"].connect (update_subtitle);
         library_sync.notify["loaded"].connect (update_subtitle);
         library_sync.notify["failed"].connect (update_subtitle);
@@ -153,7 +159,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     public void start () {
-        if (settings.get_boolean ("onboarding-completed")) {
+        if (Byte.Application.settings.get_boolean ("onboarding-completed")) {
             show_session_sheet ();
             engine.start.begin ();
             return;
@@ -176,7 +182,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     private void finish_onboarding () {
-        settings.set_boolean ("onboarding-completed", true);
+        Byte.Application.settings.set_boolean ("onboarding-completed", true);
         show_session_sheet ();
     }
 
@@ -200,7 +206,8 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
                 break;
             case Byte.EngineState.READY:
                 close_session_sheet ();
-                ((Byte.Application) application).library_sync.sync.begin (engine);
+                Services.LibrarySync.get_default ().sync.begin ();
+                Services.HomeFeed.get_default ().refresh.begin ();
                 break;
             default:
                 close_session_sheet ();
@@ -220,6 +227,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             content_stack.add_named (placeholder, name);
         }
 
+        navigation_view.pop_to_page (root_page);
         content_stack.visible_child_name = name;
         window_title.title = title;
         update_subtitle ();
@@ -237,6 +245,30 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         };
 
         dialog.present (this);
+    }
+
+    // Detail pages are opened through actions so any row can do it without a reference to the window.
+    private void add_navigation_actions () {
+        var show_artist_action = new SimpleAction ("show-artist", VariantType.STRING);
+        show_artist_action.activate.connect ((parameter) => {
+            var artist = Services.Database.get_default ().get_artist (parameter.get_string ());
+            if (artist != null) {
+                navigation_view.push (new Byte.ArtistPage (artist));
+            }
+        });
+        add_action (show_artist_action);
+
+        var show_album_action = new SimpleAction ("show-album", new VariantType ("(ss)"));
+        show_album_action.activate.connect ((parameter) => {
+            string artist_name, album_title;
+            parameter.get ("(ss)", out artist_name, out album_title);
+
+            var album = Services.Database.get_default ().get_album (artist_name, album_title);
+            if (album != null) {
+                navigation_view.push (new Byte.AlbumPage (album));
+            }
+        });
+        add_action (show_album_action);
     }
 
     private void add_account_actions () {
@@ -290,12 +322,13 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     private void update_subtitle () {
-        if (content_stack.visible_child_name != "songs") {
+        string section = content_stack.visible_child_name;
+        if (section != "songs" && section != "artists" && section != "albums") {
             window_title.subtitle = "";
             return;
         }
 
-        var library_sync = ((Byte.Application) application).library_sync;
+        var library_sync = Services.LibrarySync.get_default ();
 
         if (library_sync.syncing) {
             if (library_sync.total > 0) {
@@ -311,7 +344,20 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             return;
         }
 
-        int count = Services.Database.get_default ().get_songs_count ();
+        var database = Services.Database.get_default ();
+        if (section == "albums") {
+            int albums = database.get_albums_count ();
+            window_title.subtitle = albums > 0 ? ngettext ("%d album", "%d albums", albums).printf (albums) : "";
+            return;
+        }
+
+        if (section == "artists") {
+            int artists = database.get_artists_count ();
+            window_title.subtitle = artists > 0 ? ngettext ("%d artist", "%d artists", artists).printf (artists) : "";
+            return;
+        }
+
+        int count = database.get_songs_count ();
         window_title.subtitle = count > 0 ? ngettext ("%d song", "%d songs", count).printf (count) : "";
     }
 

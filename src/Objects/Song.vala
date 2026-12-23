@@ -14,6 +14,7 @@ public class Byte.Objects.Song : Object {
     public int disc_number { get; set; default = 0; }
     public string? artwork_url { get; set; default = null; }
     public string? date_added { get; set; default = null; }
+    public string? release_date { get; set; default = null; }
     public int position { get; set; default = 0; }
 
     private string? _search_key = null;
@@ -65,6 +66,7 @@ public class Byte.Objects.Song : Object {
         song.track_number = (int) attributes.get_int_member_with_default ("trackNumber", 0);
         song.disc_number = (int) attributes.get_int_member_with_default ("discNumber", 0);
         song.date_added = get_string (attributes, "dateAdded") ?? album_date_added (json);
+        song.release_date = get_string (attributes, "releaseDate");
         song.position = position;
 
         var artwork = get_object (attributes, "artwork");

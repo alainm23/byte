@@ -4,12 +4,14 @@
  */
 
 public class Byte.Application : Adw.Application {
-    public Byte.Engine engine { get; private set; }
-    public Byte.Services.LibrarySync library_sync { get; private set; }
-    public Byte.Services.Player player { get; private set; }
+    public static GLib.Settings settings;
 
     private Byte.Services.Mpris mpris;
     private Byte.Services.Notifications notifications;
+
+    static construct {
+        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
+    }
 
     public Application () {
         Object (
@@ -18,20 +20,14 @@ public class Byte.Application : Adw.Application {
         );
     }
 
-    construct {
-        engine = new Byte.Engine ();
-        library_sync = new Byte.Services.LibrarySync ();
-        player = new Byte.Services.Player (engine);
-    }
-
     protected override void startup () {
         base.startup ();
         Services.Database.get_default ().init_database ();
 
-        mpris = new Byte.Services.Mpris (this, player);
+        mpris = new Byte.Services.Mpris (this);
         mpris.start ();
 
-        notifications = new Byte.Services.Notifications (this, player);
+        notifications = new Byte.Services.Notifications (this);
 
         var provider = new Gtk.CssProvider ();
         provider.load_from_resource ("/io/github/alainm23/byte/stylesheet.css");

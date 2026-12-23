@@ -5,10 +5,8 @@
 
 public class Byte.NowPlayingView : Adw.Bin {
     private const int ARTWORK_SIZE = 240;
-    // The CDN scales the artwork down for us, so averaging a tiny copy is cheap.
     private const int COLOR_SAMPLE_SIZE = 16;
     private const uint SEEK_DELAY_MS = 150;
-    // Position events keep arriving while MusicKit seeks; without a hold the knob jumps back.
     private const int64 SEEK_HOLD_USEC = 1000000;
 
     private Services.Player player;
@@ -24,9 +22,8 @@ public class Byte.NowPlayingView : Adw.Bin {
     private Gtk.CssProvider color_provider;
     private string? color_url = null;
 
-    public NowPlayingView (Services.Player player) {
-        this.player = player;
-
+    construct {
+        player = Services.Player.get_default ();
         add_css_class ("now-playing");
         color_provider = new Gtk.CssProvider ();
         Gtk.StyleContext.add_provider_for_display (

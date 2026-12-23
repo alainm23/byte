@@ -32,10 +32,10 @@ public class Byte.Widgets.Sidebar : Adw.Bin {
     private Gtk.Label status_label;
     private GLib.Menu account_menu;
 
-    public Sidebar (Byte.Engine engine) {
-        this.engine = engine;
+    construct {
+        engine = Byte.Engine.get_default ();
 
-        avatar = new Adw.Avatar (32, null, false);
+        avatar = new Adw.Avatar (28, null, false);
 
         name_label = new Gtk.Label (null) {
             xalign = 0,
@@ -47,7 +47,7 @@ public class Byte.Widgets.Sidebar : Adw.Bin {
             xalign = 0,
             ellipsize = Pango.EllipsizeMode.END
         };
-        status_label.add_css_class ("dim-label");
+        status_label.add_css_class ("dimmed");
         status_label.add_css_class ("caption");
 
         var labels_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) {
@@ -67,9 +67,7 @@ public class Byte.Widgets.Sidebar : Adw.Bin {
         var account_button = new Gtk.MenuButton () {
             child = account_box,
             menu_model = account_menu,
-            margin_start = 6,
-            margin_end = 6,
-            margin_bottom = 6
+            hexpand = true
         };
         account_button.add_css_class ("flat");
 
@@ -82,8 +80,6 @@ public class Byte.Widgets.Sidebar : Adw.Bin {
         sections.add_css_class ("navigation-sidebar");
         sections.set_header_func (update_header);
         sections.append (new SectionRow ("home", "go-home-symbolic", _("Home"), apple_music));
-        sections.append (new SectionRow ("radio", "audio-speakers-symbolic", _("Radio"), apple_music));
-        sections.append (new SectionRow ("recently-added", "document-open-recent-symbolic", _("Recently Added"), library));
         sections.append (new SectionRow ("artists", "avatar-default-symbolic", _("Artists"), library));
         sections.append (new SectionRow ("albums", "media-optical-cd-audio-symbolic", _("Albums"), library));
 
@@ -91,20 +87,18 @@ public class Byte.Widgets.Sidebar : Adw.Bin {
         sections.append (songs_row);
         sections.select_row (songs_row);
 
-        var content_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        content_box.append (account_button);
-        content_box.append (new Gtk.ScrolledWindow () {
-            hscrollbar_policy = Gtk.PolicyType.NEVER,
-            vexpand = true,
-            child = sections
-        });
+        var header_bar = new Adw.HeaderBar () {
+            title_widget = account_button
+        };
 
         var toolbar_view = new Adw.ToolbarView () {
-            content = content_box
+            content = new Gtk.ScrolledWindow () {
+                hscrollbar_policy = Gtk.PolicyType.NEVER,
+                vexpand = true,
+                child = sections
+            }
         };
-        toolbar_view.add_top_bar (new Adw.HeaderBar () {
-            title_widget = new Adw.WindowTitle (_("Byte"), "")
-        });
+        toolbar_view.add_top_bar (header_bar);
 
         child = toolbar_view;
 
