@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 11;
+  const VERSION = 12;
   if (window.__byteBridge && window.__byteBridge.version === VERSION) return true;
 
   const instance = () => {
@@ -49,6 +49,10 @@ namespace Byte {
       artwork: item ? artworkUrl(item) : null
     };
   };
+
+  // Depending on the MusicKit version, api.music() returns the body or wraps it in { data }.
+  const responseBody = (response) =>
+    response && response.data && !Array.isArray(response.data) ? response.data : response;
 
   let subscribed = false;
   const PAGE_SIZE = 100;
@@ -164,6 +168,42 @@ namespace Byte {
       return true;
     },
 
+    // kind is album, playlist or station.
+    async playItem(kind, id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      this.subscribe();
+      const queue = { startPlaying: true };
+      queue[kind] = id;
+      await mk.setQueue(queue);
+      await mk.play();
+      return true;
+    },
+
+    // A shelf that fails comes back empty instead of failing the whole page.
+    async home() {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+
+      const read = async (path, limit) => {
+        try {
+          const response = responseBody(await mk.api.music(path, { limit }));
+          return (response && response.data) || [];
+        } catch (e) {
+          return [];
+        }
+      };
+
+      const [recentlyPlayed, recommendations, heavyRotation, recentlyAdded] = await Promise.all([
+        read('/v1/me/recent/played', 10),
+        read('/v1/me/recommendations', 10),
+        read('/v1/me/history/heavy-rotation', 10),
+        read('/v1/me/library/recently-added', 25)
+      ]);
+
+      return { recentlyPlayed, recommendations, heavyRotation, recentlyAdded };
+    },
+
     async control(action) {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');
@@ -186,9 +226,7 @@ namespace Byte {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');
 
-      // Depending on the MusicKit version, api.music() returns the body or wraps it in { data }.
-      const body = (response) =>
-        response && response.data && !Array.isArray(response.data) ? response.data : response;
+      const body = responseBody;
       const page = async (offset) =>
         // Library songs carry no dateAdded; their included library albums do.
         body(await mk.api.music('/v1/me/library/songs', { limit: PAGE_SIZE, offset, include: 'albums' }));

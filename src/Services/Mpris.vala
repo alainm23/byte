@@ -12,9 +12,9 @@ public class Byte.Services.Mpris : Object {
     private MprisRoot? root = null;
     private MprisPlayer? mpris_player = null;
 
-    public Mpris (Gtk.Application application, Player player) {
+    public Mpris (Gtk.Application application) {
         this.application = application;
-        this.player = player;
+        player = Player.get_default ();
     }
 
     public void start () {

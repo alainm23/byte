@@ -58,3 +58,22 @@ button.pill.small {
         min-height: 16px;
     }
 }
+
+/* Over a track number there is no artwork to darken, so the bars take the accent color. */
+.now-playing-indicator.plain {
+    background-color: transparent;
+}
+
+.now-playing-indicator.plain .bar {
+    background-color: @accent_color;
+}
+
+.album-cell {
+    padding: 6px;
+    border-radius: 12px;
+}
+
+.artist-link {
+    padding: 0 6px;
+    min-height: 0;
+}

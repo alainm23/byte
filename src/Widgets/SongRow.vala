@@ -4,18 +4,26 @@
  */
 
 public class Byte.Widgets.SongRow : Gtk.Box {
+    // Album track lists show the track number instead of the artwork and the artist.
+    public bool numbered { get; construct; default = false; }
+
     private Gtk.Label title_label;
     private Gtk.Label subtitle_label;
     private Gtk.Label duration_label;
-    private Artwork artwork;
-    private Gtk.Overlay artwork_overlay;
+    private Artwork? artwork = null;
+    private Gtk.Label? number_label = null;
+    private Gtk.Overlay leading_overlay;
     private Gtk.Box? indicator = null;
     private Services.Player player;
     private Objects.Song? song = null;
     private ulong[] player_handlers = {};
 
+    public SongRow (bool numbered = false) {
+        Object (numbered: numbered);
+    }
+
     construct {
-        player = ((Byte.Application) GLib.Application.get_default ()).player;
+        player = Services.Player.get_default ();
 
         add_css_class ("song-row");
         orientation = Gtk.Orientation.HORIZONTAL;
@@ -25,10 +33,23 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         margin_top = 6;
         margin_bottom = 6;
 
-        artwork = new Artwork (40);
+        Gtk.Widget leading;
+        if (numbered) {
+            number_label = new Gtk.Label (null) {
+                width_chars = 2,
+                xalign = 1
+            };
+            number_label.add_css_class ("dimmed");
+            number_label.add_css_class ("caption");
+            number_label.add_css_class ("numeric");
+            leading = number_label;
+        } else {
+            artwork = new Artwork (40);
+            leading = artwork;
+        }
 
-        artwork_overlay = new Gtk.Overlay () {
-            child = artwork,
+        leading_overlay = new Gtk.Overlay () {
+            child = leading,
             valign = Gtk.Align.CENTER
         };
 
@@ -40,9 +61,10 @@ public class Byte.Widgets.SongRow : Gtk.Box {
 
         subtitle_label = new Gtk.Label (null) {
             xalign = 0,
-            ellipsize = Pango.EllipsizeMode.END
+            ellipsize = Pango.EllipsizeMode.END,
+            visible = !numbered
         };
-        subtitle_label.add_css_class ("dim-label");
+        subtitle_label.add_css_class ("dimmed");
         subtitle_label.add_css_class ("caption");
 
         var labels_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) {
@@ -55,11 +77,11 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         duration_label = new Gtk.Label (null) {
             valign = Gtk.Align.CENTER
         };
-        duration_label.add_css_class ("dim-label");
+        duration_label.add_css_class ("dimmed");
         duration_label.add_css_class ("caption");
         duration_label.add_css_class ("numeric");
 
-        append (artwork_overlay);
+        append (leading_overlay);
         append (labels_box);
         append (duration_label);
 
@@ -70,20 +92,32 @@ public class Byte.Widgets.SongRow : Gtk.Box {
 
     public void bind (Objects.Song song) {
         this.song = song;
-        artwork.load (song.artwork_url);
         title_label.label = song.title;
         subtitle_label.label = song.artist ?? "";
         duration_label.label = song.duration_text;
+
+        if (artwork != null) {
+            artwork.load (song.artwork_url);
+        }
+
+        if (number_label != null) {
+            number_label.label = song.track_number > 0 ? song.track_number.to_string () : "";
+        }
+
         update_playing ();
     }
 
     private void update_playing () {
         bool current = song != null && player.is_current (song);
 
+        if (number_label != null) {
+            number_label.opacity = current ? 0 : 1;
+        }
+
         if (!current) {
             remove_css_class ("playing");
             if (indicator != null) {
-                artwork_overlay.remove_overlay (indicator);
+                leading_overlay.remove_overlay (indicator);
                 indicator = null;
             }
             return;
@@ -92,7 +126,10 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         add_css_class ("playing");
         if (indicator == null) {
             indicator = build_indicator ();
-            artwork_overlay.add_overlay (indicator);
+            if (numbered) {
+                indicator.add_css_class ("plain");
+            }
+            leading_overlay.add_overlay (indicator);
         }
 
         if (player.playing) {

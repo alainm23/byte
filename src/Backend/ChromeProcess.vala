@@ -16,9 +16,14 @@ public class Byte.ChromeProcess : Object {
         "brave-browser"
     };
 
-    public Subprocess subprocess { get; private set; }
-    public InputStream from_chrome { get; private set; }
-    public OutputStream to_chrome { get; private set; }
+    public Subprocess subprocess { get; construct; }
+    public InputStream from_chrome { get; construct; }
+    public OutputStream to_chrome { get; construct; }
+
+    // Spawning can fail and a construct block cannot throw, so launch () does it first.
+    private ChromeProcess (Subprocess subprocess, InputStream from_chrome, OutputStream to_chrome) {
+        Object (subprocess: subprocess, from_chrome: from_chrome, to_chrome: to_chrome);
+    }
 
     public static bool in_flatpak () {
         return FileUtils.test ("/.flatpak-info", FileTest.EXISTS);
@@ -107,16 +112,11 @@ public class Byte.ChromeProcess : Object {
         launcher.take_fd (commands[0], 3);
         launcher.take_fd (answers[1], 4);
 
-        var chrome = new ChromeProcess ();
-        chrome.subprocess = launcher.spawnv (argv);
-        chrome.to_chrome = new UnixOutputStream (commands[1], true);
-        chrome.from_chrome = new UnixInputStream (answers[0], true);
-
-        return chrome;
-    }
-
-    public void kill () {
-        subprocess.force_exit ();
+        return new ChromeProcess (
+            launcher.spawnv (argv),
+            new UnixInputStream (answers[0], true),
+            new UnixOutputStream (commands[1], true)
+        );
     }
 
     public async void shutdown (uint timeout_seconds = 10) {

@@ -28,14 +28,21 @@ public class Byte.Services.Player : Object {
     public signal void track_changed ();
 
     private Byte.Engine engine;
-    private GLib.Settings settings;
 
-    public Player (Byte.Engine engine) {
-        this.engine = engine;
+    private static Player? _instance;
+    public static Player get_default () {
+        if (_instance == null) {
+            _instance = new Player ();
+        }
+
+        return _instance;
+    }
+
+    construct {
+        engine = Byte.Engine.get_default ();
         engine.bridge_event.connect (on_bridge_event);
 
-        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
-        settings.bind ("shuffle", this, "shuffle", SettingsBindFlags.DEFAULT);
+        Byte.Application.settings.bind ("shuffle", this, "shuffle", SettingsBindFlags.DEFAULT);
 
         // Any state change other than READY means Chrome was restarted and playback stopped.
         engine.notify["state"].connect (() => {
@@ -157,6 +164,30 @@ public class Byte.Services.Player : Object {
             } catch (Error e) {
                 warning ("Seek failed: %s", e.message);
                 error (_("Playback control failed"));
+            }
+        });
+    }
+
+    public void play_item (Objects.MediaItem item) {
+        // The real track is only known once MusicKit reports it.
+        current_id = null;
+        current_catalog_id = null;
+        title = item.title;
+        artist = item.subtitle;
+        album = "";
+        artwork_url = item.artwork_url;
+        position = 0;
+        duration = 0;
+        has_track = true;
+        loading = true;
+
+        engine.play_item.begin (item.kind, item.id, (obj, res) => {
+            try {
+                engine.play_item.end (res);
+            } catch (Error e) {
+                warning ("Playback failed: %s", e.message);
+                loading = false;
+                error (_("Could not play this item"));
             }
         });
     }

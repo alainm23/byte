@@ -12,9 +12,9 @@ public class Byte.Services.Notifications : Object {
     private Player player;
     private uint request = 0;
 
-    public Notifications (GLib.Application application, Player player) {
+    public Notifications (GLib.Application application) {
         this.application = application;
-        this.player = player;
+        player = Player.get_default ();
 
         player.track_changed.connect (on_track_changed);
     }

@@ -9,10 +9,21 @@ public class Byte.Services.LibrarySync : Object {
     public int loaded { get; private set; default = 0; }
     public int total { get; private set; default = 0; }
 
-    public async void sync (Byte.Engine engine) {
+    private static LibrarySync? _instance;
+    public static LibrarySync get_default () {
+        if (_instance == null) {
+            _instance = new LibrarySync ();
+        }
+
+        return _instance;
+    }
+
+    public async void sync () {
         if (syncing) {
             return;
         }
+
+        var engine = Byte.Engine.get_default ();
 
         loaded = 0;
         total = 0;
