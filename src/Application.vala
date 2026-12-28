@@ -17,12 +17,13 @@ public class Byte.Application : Adw.Application {
     };
 
     static construct {
-        settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
+        settings = new GLib.Settings (Byte.Config.SCHEMA_ID);
     }
 
     public Application () {
         Object (
             application_id: Byte.Config.APPLICATION_ID,
+            resource_base_path: "/io/github/alainm23/byte",
             flags: ApplicationFlags.DEFAULT_FLAGS
         );
     }

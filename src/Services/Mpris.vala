@@ -5,7 +5,7 @@
 
 public class Byte.Services.Mpris : Object {
     public const string OBJECT_PATH = "/org/mpris/MediaPlayer2";
-    private const string BUS_NAME = "org.mpris.MediaPlayer2.byte";
+    private const string BUS_NAME = Byte.Config.MPRIS_NAME;
 
     private Gtk.Application application;
     private Player player;

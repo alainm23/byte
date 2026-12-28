@@ -31,6 +31,10 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     construct {
         engine = Byte.Engine.get_default ();
 
+        if (Byte.Config.PROFILE == "development") {
+            add_css_class ("devel");
+        }
+
         Byte.Application.settings.bind ("window-width", this, "default-width", SettingsBindFlags.DEFAULT);
         Byte.Application.settings.bind ("window-height", this, "default-height", SettingsBindFlags.DEFAULT);
         if (Byte.Application.settings.get_boolean ("window-maximized")) {

@@ -90,7 +90,7 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: byte-x86_64.flatpak
-          manifest-path: build-aux/io.github.alainm23.byte.json
+          manifest-path: build-aux/io.github.alainm23.byte.Devel.json
           cache-key: flatpak-builder-release-${{ env.TAG }}
           upload-artifact: false
 

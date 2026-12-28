@@ -44,46 +44,91 @@ Because Byte depends on how `music.apple.com` works, changes on Apple's side can
 
 ## Requirements
 
-- Google Chrome installed on the system (Chromium does not ship Widevine)
-- An Apple Music subscription
+- Google Chrome, Microsoft Edge or Brave, from your distribution or from Flathub (Chromium does not ship Widevine)
+- An Apple Music subscription to play full songs; without one, Byte plays 30-second previews
 
-## Building from source
+## Installation
 
-Dependencies:
+### Flatpak bundle
 
-- `valac`
-- `meson` >= 1.0
-- `gtk4`
-- `libadwaita-1` >= 1.8
-- `json-glib-1.0`
-- `sqlite3`
-- `libsoup-3.0`
-- `gdk-pixbuf-2.0`
+Download `byte-x86_64.flatpak` from the [latest release](https://github.com/alainm23/byte/releases/latest) and install it:
 
-Build and run without installing:
+```bash
+flatpak install byte-x86_64.flatpak
+```
 
-```sh
-meson setup build
+The bundle does not update itself; install each new release the same way.
+
+### Build from Source
+
+<details>
+<summary><strong>Dependencies</strong></summary>
+
+| Package | Version |
+|---------|---------|
+| meson | ≥ 1.0 |
+| valac | latest |
+| glib-2.0 | ≥ 2.76 |
+| gtk4 | latest |
+| libadwaita-1 | ≥ 1.8 |
+| json-glib-1.0 | latest |
+| sqlite3 | latest |
+| libsoup-3.0 | latest |
+| gdk-pixbuf-2.0 | latest |
+
+**Fedora/RHEL:**
+
+```bash
+sudo dnf install vala meson ninja-build gtk4-devel libadwaita-devel json-glib-devel sqlite-devel libsoup3-devel gdk-pixbuf2-devel
+```
+
+**Ubuntu/Debian:**
+
+```bash
+sudo apt install valac meson ninja-build libgtk-4-dev libadwaita-1-dev libjson-glib-dev libsqlite3-dev libsoup-3.0-dev libgdk-pixbuf-2.0-dev
+```
+
+</details>
+
+**Build Instructions:**
+
+```bash
+# Clone the repository
+git clone https://github.com/alainm23/byte.git
+cd byte
+
+# Configure build
+meson setup build --prefix=/usr
+
+# Compile
 meson compile -C build
-meson devenv -C build ./src/io.github.alainm23.byte
-```
 
-`meson devenv` points GSettings to the schema in the build directory. Running the binary directly fails unless the app is installed.
-
-Install:
-
-```sh
+# Install
 sudo meson install -C build
+
+# Run
+io.github.alainm23.byte
 ```
 
-### Flatpak
+To run without installing, use `meson devenv -C build ./src/io.github.alainm23.byte`, which points GSettings to the schema in the build directory.
 
-```sh
-flatpak-builder --user --install --force-clean build-flatpak build-aux/io.github.alainm23.byte.json
-flatpak run io.github.alainm23.byte
+### Development Setup
+
+**Using GNOME Builder:**
+
+1. Install [GNOME Builder](https://apps.gnome.org/Builder/)
+2. Clone this repository
+3. Open the project in GNOME Builder
+4. Click "Run" to build and test the development version
+
+**Using Flatpak:**
+
+```bash
+flatpak-builder --user --install --force-clean build-flatpak build-aux/io.github.alainm23.byte.Devel.json
+flatpak run io.github.alainm23.byte.Devel
 ```
 
-Inside Flatpak, Byte starts the host's Google Chrome with `flatpak-spawn --host`.
+The development build uses its own app ID, `io.github.alainm23.byte.Devel`, so it installs next to the stable one. Inside Flatpak, Byte starts the host's browser with `flatpak-spawn --host`.
 
 ## License
 
