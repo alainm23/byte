@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.alainm23.byte</id>
+  <id>@APP_ID@</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name translate="no">Byte</name>
@@ -46,7 +46,7 @@
       <image>https://raw.githubusercontent.com/alainm23/byte/master/data/screenshots/lyrics.png</image>
     </screenshot>
   </screenshots>
-  <launchable type="desktop-id">io.github.alainm23.byte.desktop</launchable>
+  <launchable type="desktop-id">@APP_ID@.desktop</launchable>
   <url type="homepage">https://github.com/alainm23/byte</url>
   <url type="bugtracker">https://github.com/alainm23/byte/issues</url>
   <url type="vcs-browser">https://github.com/alainm23/byte</url>

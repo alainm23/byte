@@ -1,4 +1,4 @@
-i18n.gettext(application_id,
+i18n.gettext(base_id,
   args: ['--directory=' + meson.project_source_root(), '--add-comments=TRANSLATORS'],
   preset: 'glib'
 )

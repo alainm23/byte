@@ -6,12 +6,23 @@ project(
   license: 'GPL-3.0-or-later'
 )
 
-application_id = 'io.github.alainm23.byte'
+# Schema, gresource, gettext domain and source file names keep this ID in every profile.
+base_id = 'io.github.alainm23.byte'
+
+profile = get_option('profile')
+# A Devel build gets its own MPRIS name, so it can run next to the stable one.
+if profile == 'development'
+  application_id = base_id + '.Devel'
+  mpris_name = 'org.mpris.MediaPlayer2.byte.Devel'
+else
+  application_id = base_id
+  mpris_name = 'org.mpris.MediaPlayer2.byte'
+endif
 
 gnome = import('gnome')
 i18n = import('i18n')
 
-add_global_arguments('-DGETTEXT_PACKAGE="@0@"'.format(application_id), language: 'c')
+add_global_arguments('-DGETTEXT_PACKAGE="@0@"'.format(base_id), language: 'c')
 
 glib_dep = dependency('glib-2.0')
 gio_dep = dependency('gio-2.0')
@@ -28,7 +39,10 @@ localedir = prefix / get_option('localedir')
 
 conf_data = configuration_data()
 conf_data.set_quoted('APPLICATION_ID', application_id)
-conf_data.set_quoted('GETTEXT_PACKAGE', application_id)
+conf_data.set_quoted('SCHEMA_ID', base_id)
+conf_data.set_quoted('PROFILE', profile)
+conf_data.set_quoted('MPRIS_NAME', mpris_name)
+conf_data.set_quoted('GETTEXT_PACKAGE', base_id)
 conf_data.set_quoted('LOCALEDIR', localedir)
 conf_data.set_quoted('VERSION', meson.project_version())
 
@@ -40,7 +54,7 @@ config_file = configure_file(
 
 resources = gnome.compile_resources(
   'byte-resources',
-  'data' / '@0@.gresource.xml'.format(application_id),
+  'data' / '@0@.gresource.xml'.format(base_id),
   source_dir: 'data',
   c_name: 'byte'
 )

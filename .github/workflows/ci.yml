@@ -33,8 +33,8 @@ jobs:
           mv /var/lib/flatpak.copy /var/lib/flatpak
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: byte.flatpak
-          manifest-path: build-aux/io.github.alainm23.byte.json
+          bundle: byte.Devel.flatpak
+          manifest-path: build-aux/io.github.alainm23.byte.Devel.json
           cache-key: flatpak-builder-${{ github.sha }}
 
   lint:

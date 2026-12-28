@@ -3,8 +3,8 @@
 Name=Byte
 Comment=Compact Apple Music client
 Categories=GTK;GNOME;Audio;Music;Player;AudioVideo;
-Exec=io.github.alainm23.byte
-Icon=io.github.alainm23.byte
+Exec=@APP_ID@
+Icon=@APP_ID@
 Terminal=false
 Type=Application
 StartupNotify=true

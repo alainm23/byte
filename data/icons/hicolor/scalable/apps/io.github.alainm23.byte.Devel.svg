@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="64" y1="12" x2="64" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B3946"/>
+      <stop offset="1" stop-color="#2A2932"/>
+    </linearGradient>
+    <linearGradient id="disc" x1="64" y1="24" x2="64" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#DCC6FB"/>
+      <stop offset="1" stop-color="#B08BEF"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="64" y1="12" x2="64" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F4F0FA" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#F4F0FA" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="stripes-bg" x1="0" y1="80.64" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f9f06b"/>
+      <stop offset="1" stop-color="#f5c211"/>
+    </linearGradient>
+    <!-- The GNOME development stripes, clipped to the tile and its bottom edge. -->
+    <clipPath id="tile-shape">
+      <rect x="12" y="12" width="104" height="104" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <rect x="12" y="16" width="104" height="100" rx="24" fill="#18171D"/>
+  <rect x="12" y="12" width="104" height="100" rx="24" fill="url(#tile)"/>
+  <rect x="12.5" y="12.5" width="103" height="99" rx="23.5" fill="none" stroke="url(#shine)"/>
+
+  <circle cx="64" cy="62" r="34" fill="#8E6AD0"/>
+  <circle cx="64" cy="60" r="34" fill="url(#disc)"/>
+
+  <g fill="#24232B">
+    <path d="M66 38h6v34h-6z"/>
+    <path d="M72 38c4 6 13 8 13 19c0 4-1 7-3 10c1-6-3-11-10-13z"/>
+    <ellipse cx="62.5" cy="72" rx="9.5" ry="7.5" transform="rotate(-20 62.5 72)"/>
+  </g>
+
+  <g clip-path="url(#tile-shape)" opacity="0.8">
+    <path d="M128 80.64V128H0V80.64z" fill="url(#stripes-bg)"/>
+    <path d="m 13.308594 80.640625 l 47.355468 47.359375 h 21.214844 l -47.359375 -47.359375 z m 42.421875 0 l 47.363281 47.359375 h 21.214844 l -47.363282 -47.359375 z m 42.429687 0 l 29.839844 29.839844 v -21.210938 l -8.628906 -8.628906 z m -98.160156 7.90625 v 21.214844 l 18.238281 18.238281 h 21.214844 z"/>
+  </g>
+</svg>

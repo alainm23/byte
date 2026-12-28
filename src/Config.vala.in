@@ -1,5 +1,8 @@
 namespace Byte.Config {
     public const string APPLICATION_ID = @APPLICATION_ID@;
+    public const string SCHEMA_ID = @SCHEMA_ID@;
+    public const string PROFILE = @PROFILE@;
+    public const string MPRIS_NAME = @MPRIS_NAME@;
     public const string GETTEXT_PACKAGE = @GETTEXT_PACKAGE@;
     public const string LOCALEDIR = @LOCALEDIR@;
     public const string VERSION = @VERSION@;
