@@ -9,6 +9,13 @@ public class Byte.Application : Adw.Application {
     private Byte.Services.Mpris mpris;
     private Byte.Services.Notifications notifications;
 
+    private static bool reset = false;
+
+    private const OptionEntry[] OPTIONS = {
+        { "reset", 'r', 0, OptionArg.NONE, ref reset, "Reset Byte", null },
+        { null }
+    };
+
     static construct {
         settings = new GLib.Settings (Byte.Config.APPLICATION_ID);
     }
@@ -18,6 +25,10 @@ public class Byte.Application : Adw.Application {
             application_id: Byte.Config.APPLICATION_ID,
             flags: ApplicationFlags.DEFAULT_FLAGS
         );
+    }
+
+    construct {
+        add_main_option_entries (OPTIONS);
     }
 
     protected override void startup () {
@@ -41,6 +52,18 @@ public class Byte.Application : Adw.Application {
     }
 
     protected override void activate () {
+        if (reset) {
+            reset = false;
+            stdout.printf ("This removes your library, settings and Apple Music session. Continue? (y/n): ");
+            string? option = stdin.read_line ();
+
+            if (option != null && (option.down () == "y" || option.down () == "yes")) {
+                reset_all ();
+            }
+
+            return;
+        }
+
         var window = active_window;
         if (window != null) {
             window.present ();
@@ -50,5 +73,18 @@ public class Byte.Application : Adw.Application {
         var main_window = new MainWindow (this);
         main_window.present ();
         main_window.start ();
+    }
+
+    private static void reset_all () {
+        Services.Database.get_default ().clear_all ();
+        Services.HomeFeed.get_default ().clear ();
+        Byte.Engine.get_default ().delete_profile ();
+
+        foreach (string key in settings.settings_schema.list_keys ()) {
+            settings.reset (key);
+        }
+        GLib.Settings.sync ();
+
+        stdout.printf ("Byte has been reset.\n");
     }
 }

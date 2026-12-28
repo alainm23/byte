@@ -8,9 +8,14 @@ on:
       - synchronize
   push:
     branches:
-      - main
+      - master
     paths-ignore:
       - 'po/**'
+
+# A new push to a pull request cancels its older runs; every commit on master still gets its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   flatpak:
@@ -34,6 +39,7 @@ jobs:
 
   lint:
     name: "Vala Lint"
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

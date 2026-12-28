@@ -62,6 +62,7 @@ public class Byte.NowPlayingView : Adw.Bin {
         };
         labels_box.append (title_label);
         labels_box.append (artist_label);
+        labels_box.append (build_preview_badge ());
 
         favorite_button = new Gtk.Button.from_icon_name ("non-starred-symbolic") {
             valign = Gtk.Align.CENTER
@@ -237,6 +238,7 @@ public class Byte.NowPlayingView : Adw.Bin {
 
         player.notify["favorite"].connect (update_favorite_button);
         player.notify["can-favorite"].connect (update_favorite_button);
+        Byte.Engine.get_default ().notify["state"].connect (update_favorite_button);
         update_favorite_button ();
 
         child = box;
@@ -271,6 +273,7 @@ public class Byte.NowPlayingView : Adw.Bin {
     }
 
     private void update_favorite_button () {
+        favorite_button.visible = Byte.Engine.get_default ().state == Byte.EngineState.READY;
         favorite_button.sensitive = player.can_favorite;
         favorite_button.icon_name = player.favorite ? "starred-symbolic" : "non-starred-symbolic";
         favorite_button.tooltip_text = player.favorite ? _("Remove from Favorites") : _("Favorite");
@@ -282,7 +285,6 @@ public class Byte.NowPlayingView : Adw.Bin {
         }
     }
 
-    // Called when the sheet closes, so it always opens on the artwork.
     public void show_artwork () {
         queue_button.active = false;
         lyrics_button.active = false;
@@ -589,7 +591,8 @@ public class Byte.NowPlayingView : Adw.Bin {
         }
 
         var song = current_song ();
-        if (song != null && !Services.Database.get_default ().in_library (song)) {
+        bool signed_in = Byte.Engine.get_default ().state == Byte.EngineState.READY;
+        if (signed_in && song != null && !Services.Database.get_default ().in_library (song)) {
             var library_section = new GLib.Menu ();
             library_section.append (_("Add to Library"), "now-playing.add-to-library");
             track_menu.append_section (null, library_section);
@@ -680,5 +683,21 @@ public class Byte.NowPlayingView : Adw.Bin {
         }
 
         base.dispose ();
+    }
+
+    public static Gtk.Widget build_preview_badge () {
+        var badge = new Gtk.Label (_("Preview")) {
+            halign = Gtk.Align.START
+        };
+        badge.add_css_class ("preview-badge");
+
+        var engine = Byte.Engine.get_default ();
+        engine.bind_property ("state", badge, "visible", BindingFlags.SYNC_CREATE,
+            (binding, from_value, ref to_value) => {
+                to_value.set_boolean ((Byte.EngineState) from_value.get_enum () == Byte.EngineState.SIGNED_OUT);
+                return true;
+            });
+
+        return badge;
     }
 }

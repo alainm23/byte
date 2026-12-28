@@ -7,6 +7,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     private Byte.Engine engine;
     private Adw.ToastOverlay toast_overlay;
     private Adw.BottomSheet bottom_sheet;
+    private Gtk.Stack root_stack;
     private Adw.BottomSheet player_sheet;
     private Byte.Widgets.HeaderTitle header_title;
     private Adw.ViewStack view_stack;
@@ -44,8 +45,10 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
 
         view_stack = new Adw.ViewStack ();
         view_stack.add_titled_with_icon (new Byte.HomeView (), "home", _("Home"), "go-home-symbolic");
-        view_stack.add_titled_with_icon (new Byte.LibraryView (), "library", _("Library"), "audio-x-generic-symbolic");
-        view_stack.add_titled_with_icon (new Byte.PlaylistsView (), "playlists", _("Playlists"),
+        view_stack.add_titled_with_icon (build_account_gate (new Byte.LibraryView (), "audio-x-generic-symbolic",
+            _("Your Library")), "library", _("Library"), "audio-x-generic-symbolic");
+        view_stack.add_titled_with_icon (build_account_gate (new Byte.PlaylistsView (), "view-list-bullet-symbolic",
+            _("Your Playlists")), "playlists", _("Playlists"),
             "view-list-bullet-symbolic");
         view_stack.add_titled_with_icon (search_view, "search", _("Search"), "system-search-symbolic");
 
@@ -122,7 +125,13 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             show_drag_handle = false
         };
 
-        content = bottom_sheet;
+        root_stack = new Gtk.Stack () {
+            transition_type = Gtk.StackTransitionType.CROSSFADE
+        };
+        root_stack.add_named (bottom_sheet, "main");
+        root_stack.add_named (build_chrome_missing_page (), "chrome-missing");
+
+        content = root_stack;
 
         player.error.connect (show_toast);
         player.info.connect (show_toast);
@@ -182,6 +191,8 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     private void on_engine_state_changed () {
+        root_stack.visible_child_name = engine.state == Byte.EngineState.CHROME_MISSING ? "chrome-missing" : "main";
+
         switch (engine.state) {
             case Byte.EngineState.ERROR:
                 show_toast (engine.error_message ?? _("Something went wrong"));
@@ -190,9 +201,78 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
                 Services.LibrarySync.get_default ().sync.begin ();
                 Services.HomeFeed.get_default ().refresh.begin ();
                 break;
+            case Byte.EngineState.SIGNED_OUT:
+                Services.HomeFeed.get_default ().refresh.begin ();
+                break;
             default:
                 break;
         }
+    }
+
+    private Gtk.Widget build_chrome_missing_page () {
+        var download_button = new Gtk.Button.with_label (_("Download Google Chrome")) {
+            halign = Gtk.Align.CENTER
+        };
+        download_button.add_css_class ("pill");
+        download_button.add_css_class ("suggested-action");
+        download_button.clicked.connect (() => {
+            new Gtk.UriLauncher ("https://www.google.com/chrome/").launch.begin (this, null);
+        });
+
+        var retry_button = new Gtk.Button.with_label (_("Try Again")) {
+            halign = Gtk.Align.CENTER
+        };
+        retry_button.add_css_class ("pill");
+        retry_button.clicked.connect (() => engine.start.begin ());
+
+        var buttons_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 12) {
+            halign = Gtk.Align.CENTER
+        };
+        buttons_box.append (download_button);
+        buttons_box.append (retry_button);
+
+        var status_page = new Adw.StatusPage () {
+            icon_name = "web-browser-symbolic",
+            title = _("Google Chrome Is Required"),
+            description = _("Apple protects its music with DRM that only Google Chrome can play on Linux. Install it, then try again."),
+            child = buttons_box
+        };
+        status_page.add_css_class ("compact");
+
+        var toolbar_view = new Adw.ToolbarView () {
+            content = status_page
+        };
+        toolbar_view.add_top_bar (new Adw.HeaderBar () {
+            show_title = false
+        });
+
+        return toolbar_view;
+    }
+
+    private Gtk.Widget build_account_gate (Gtk.Widget content, string icon_name, string title) {
+        var sign_in_button = new Widgets.PillButton ("avatar-default-symbolic", _("Sign In")) {
+            action_name = "win.sign-in",
+            halign = Gtk.Align.CENTER
+        };
+        sign_in_button.add_css_class ("suggested-action");
+
+        var status_page = new Adw.StatusPage () {
+            icon_name = icon_name,
+            title = title,
+            description = _("Sign in to Apple Music to see your music here."),
+            child = sign_in_button
+        };
+        status_page.add_css_class ("compact");
+
+        var stack = new Gtk.Stack ();
+        stack.add_named (content, "content");
+        stack.add_named (status_page, "signed-out");
+
+        engine.notify["state"].connect (() => {
+            stack.visible_child_name = engine.state == Byte.EngineState.SIGNED_OUT ? "signed-out" : "content";
+        });
+
+        return stack;
     }
 
     private void show_shortcuts () {
@@ -380,8 +460,9 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
                 return;
             }
 
-            Services.Database.get_default ().replace_songs (new GenericArray<Objects.Song> ());
-            Services.Database.get_default ().replace_playlists (new GenericArray<Objects.Playlist> ());
+            Services.Database.get_default ().clear_all ();
+            Services.HomeFeed.get_default ().clear ();
+            Byte.Application.settings.set_int64 ("last-synced", 0);
             engine.sign_out.begin ();
         });
 

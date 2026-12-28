@@ -4,20 +4,74 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name translate="no">Byte</name>
-  <summary>Compact Apple Music client</summary>
+  <summary>Small and fast Apple Music player</summary>
   <developer id="io.github.alainm23">
-    <name>Alain M.</name>
+    <name translate="no">Alain M.</name>
   </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#C5A4F5</color>
+    <color type="primary" scheme_preference="dark">#30303A</color>
+  </branding>
   <description>
-    <p>Byte is a compact music player built with GTK4 and libadwaita. It is under early development and is not affiliated with Apple.</p>
+    <p>Byte is a compact Apple Music player inspired by classic mini players like Winamp and AIMP. It keeps your library close at hand in a small window that also adapts to larger sizes.</p>
+    <p>Features:</p>
+    <ul>
+      <li>Your songs, albums, artists and playlists, cached locally so they show up instantly</li>
+      <li>Home with recently played music, recommendations and heavy rotation</li>
+      <li>Search your library or the whole Apple Music catalog</li>
+      <li>Album, artist and playlist pages for your library and the catalog</li>
+      <li>Full player with shuffle, repeat, an Up Next queue and synced lyrics</li>
+      <li>Favorites, add to library, play next and add to queue</li>
+      <li>Media controls and track notifications</li>
+      <li>Explore the catalog with 30-second previews without signing in</li>
+    </ul>
+    <p>Full songs require an Apple Music subscription. Byte plays music through a hidden browser window, so Google Chrome, Microsoft Edge or Brave must be installed, from your distribution or from Flathub.</p>
+    <p>Byte is not created by, affiliated with, or endorsed by Apple. Apple Music is a trademark of Apple Inc.</p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home</caption>
+      <image>https://raw.githubusercontent.com/alainm23/byte/master/data/screenshots/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Your library songs</caption>
+      <image>https://raw.githubusercontent.com/alainm23/byte/master/data/screenshots/songs.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Artist page</caption>
+      <image>https://raw.githubusercontent.com/alainm23/byte/master/data/screenshots/artist.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Synced lyrics</caption>
+      <image>https://raw.githubusercontent.com/alainm23/byte/master/data/screenshots/lyrics.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">io.github.alainm23.byte.desktop</launchable>
   <url type="homepage">https://github.com/alainm23/byte</url>
+  <url type="bugtracker">https://github.com/alainm23/byte/issues</url>
+  <url type="vcs-browser">https://github.com/alainm23/byte</url>
   <content_rating type="oars-1.1"/>
   <requires>
     <display_length compare="ge">360</display_length>
+    <internet>always</internet>
   </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
   <releases>
-    <release version="0.1.0" date="2026-01-01"/>
+    <release version="1.0.0" date="2026-12-28" urgency="medium">
+      <description translate="no">
+        <p>The first release of Byte, a small and fast Apple Music player for Linux.</p>
+        <ul>
+          <li>Library songs, albums, artists and playlists with background sync</li>
+          <li>Home, search and catalog pages for albums, artists and playlists</li>
+          <li>Full player with Up Next queue, shuffle, repeat and synced lyrics</li>
+          <li>30-second previews without an Apple ID</li>
+          <li>Works with Google Chrome, Microsoft Edge and Brave, installed natively or from Flathub</li>
+        </ul>
+      </description>
+    </release>
   </releases>
 </component>

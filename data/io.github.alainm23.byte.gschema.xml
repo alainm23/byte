@@ -103,6 +103,11 @@
       <summary>Recent searches</summary>
       <description>Most recent first.</description>
     </key>
+    <key name="browser" type="s">
+      <default>''</default>
+      <summary>Browser with the Apple Music session</summary>
+      <description>Path, or flatpak:app-id, of the browser that was signed in last.</description>
+    </key>
     <key name="last-synced" type="x">
       <default>0</default>
       <summary>Last library sync</summary>

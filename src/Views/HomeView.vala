@@ -8,7 +8,9 @@ public class Byte.HomeView : Adw.Bin {
         Services.HomeFeed.RECENTLY_PLAYED,
         Services.HomeFeed.RECOMMENDATIONS,
         Services.HomeFeed.HEAVY_ROTATION,
-        Services.HomeFeed.RECENTLY_ADDED
+        Services.HomeFeed.RECENTLY_ADDED,
+        Services.HomeFeed.TOP_ALBUMS,
+        Services.HomeFeed.TOP_PLAYLISTS
     };
 
     private Gtk.Stack stack;
@@ -19,7 +21,9 @@ public class Byte.HomeView : Adw.Bin {
             new Widgets.Shelf (_("Recently Played")),
             new Widgets.Shelf (_("Made for You")),
             new Widgets.Shelf (_("Heavy Rotation")),
-            new Widgets.Shelf (_("Recently Added"))
+            new Widgets.Shelf (_("Recently Added")),
+            new Widgets.Shelf (_("Top Albums")),
+            new Widgets.Shelf (_("Top Playlists"))
         };
 
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 18) {
@@ -43,12 +47,20 @@ public class Byte.HomeView : Adw.Bin {
         empty_page.add_css_class ("compact");
 
         stack = new Gtk.Stack ();
+        stack.add_named (new Adw.Spinner () {
+            width_request = 32,
+            height_request = 32,
+            halign = Gtk.Align.CENTER,
+            valign = Gtk.Align.CENTER
+        }, "loading");
         stack.add_named (empty_page, "empty");
         stack.add_named (scrolled_window, "shelves");
 
         child = stack;
 
         Services.HomeFeed.get_default ().changed.connect (reload);
+        Services.HomeFeed.get_default ().notify["refreshing"].connect (reload);
+        Byte.Engine.get_default ().notify["state"].connect (reload);
         reload ();
     }
 
@@ -66,6 +78,17 @@ public class Byte.HomeView : Adw.Bin {
             any = any || rows.length > 0;
         }
 
-        stack.visible_child_name = any ? "shelves" : "empty";
+        if (any) {
+            stack.visible_child_name = "shelves";
+        } else {
+            stack.visible_child_name = is_loading () ? "loading" : "empty";
+        }
+    }
+
+    private static bool is_loading () {
+        var state = Byte.Engine.get_default ().state;
+        return Services.HomeFeed.get_default ().refreshing
+            || state == Byte.EngineState.STARTING
+            || state == Byte.EngineState.SIGNING_IN;
     }
 }

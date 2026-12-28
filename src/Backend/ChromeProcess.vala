@@ -6,12 +6,22 @@
 public class Byte.ChromeProcess : Object {
     public const string START_URL = "https://music.apple.com/";
     private const int FD_CLOEXEC = 1;
+    private const string FLATPAK_PREFIX = "flatpak:";
+    private const string[] FLATPAK_CANDIDATES = {
+        "com.google.Chrome",
+        "com.microsoft.Edge",
+        "com.brave.Browser"
+    };
 
     private const string[] CANDIDATES = {
         "google-chrome-stable",
         "google-chrome",
         "/opt/google/chrome/chrome",
         "microsoft-edge-stable",
+        "microsoft-edge-beta",
+        "microsoft-edge-dev",
+        "microsoft-edge-canary",
+        "microsoft-edge",
         "brave-browser"
     };
 
@@ -46,7 +56,46 @@ public class Byte.ChromeProcess : Object {
         return status == 0 && output != "" ? output : null;
     }
 
+    private static bool has_flatpak_app (string app_id) {
+        string[] argv = {};
+        if (in_flatpak ()) {
+            argv += "flatpak-spawn";
+            argv += "--host";
+        }
+        argv += "flatpak";
+        argv += "info";
+        argv += app_id;
+
+        int status;
+        try {
+            Process.spawn_sync (null, argv, null,
+                SpawnFlags.SEARCH_PATH | SpawnFlags.STDOUT_TO_DEV_NULL | SpawnFlags.STDERR_TO_DEV_NULL,
+                null, null, null, out status);
+        } catch (SpawnError e) {
+            return false;
+        }
+
+        return status == 0;
+    }
+
+    private static bool is_available (string browser) {
+        if (browser.has_prefix (FLATPAK_PREFIX)) {
+            return has_flatpak_app (browser.substring (FLATPAK_PREFIX.length));
+        }
+
+        if (in_flatpak ()) {
+            return find_on_host (browser) != null;
+        }
+
+        return FileUtils.test (browser, FileTest.IS_EXECUTABLE);
+    }
+
     public static string? find_chrome () {
+        string saved = Byte.Application.settings.get_string ("browser");
+        if (saved != "" && is_available (saved)) {
+            return saved;
+        }
+
         bool sandboxed = in_flatpak ();
 
         foreach (unowned string candidate in CANDIDATES) {
@@ -66,10 +115,31 @@ public class Byte.ChromeProcess : Object {
             }
         }
 
+        foreach (unowned string app_id in FLATPAK_CANDIDATES) {
+            if (has_flatpak_app (app_id)) {
+                return FLATPAK_PREFIX + app_id;
+            }
+        }
+
         return null;
     }
 
-    public static ChromeProcess launch (string chrome_binary, string profile_dir, bool visible) throws Error {
+    public const string[] PROFILE_NAMES = { "chrome-profile", "edge-profile", "brave-profile" };
+
+    private static string system_profile (string chrome_binary, string data_dir) {
+        string name = Path.get_basename (chrome_binary);
+        if (name.contains ("brave")) {
+            return Path.build_filename (data_dir, PROFILE_NAMES[2]);
+        }
+
+        if (name.contains ("edge")) {
+            return Path.build_filename (data_dir, PROFILE_NAMES[1]);
+        }
+
+        return Path.build_filename (data_dir, PROFILE_NAMES[0]);
+    }
+
+    public static ChromeProcess launch (string chrome_binary, string data_dir, bool visible) throws Error {
         int[] commands = new int[2];
         int[] answers = new int[2];
         Unix.open_pipe (commands, FD_CLOEXEC);
@@ -83,8 +153,23 @@ public class Byte.ChromeProcess : Object {
             argv += "--forward-fd=3";
             argv += "--forward-fd=4";
         }
-        argv += chrome_binary;
-        argv += "--user-data-dir=" + profile_dir;
+        message ("Launching browser: %s (%s)", chrome_binary, visible ? "visible" : "headless");
+
+        string user_data_dir = system_profile (chrome_binary, data_dir);
+        if (chrome_binary.has_prefix (FLATPAK_PREFIX)) {
+            string app_id = chrome_binary.substring (FLATPAK_PREFIX.length);
+            argv += "flatpak";
+            argv += "run";
+            argv += app_id;
+
+            user_data_dir = Path.build_filename (
+                Environment.get_home_dir (), ".var", "app", app_id, "data", Byte.Config.APPLICATION_ID
+            );
+        } else {
+            argv += chrome_binary;
+        }
+        DirUtils.create_with_parents (user_data_dir, 0700);
+        argv += "--user-data-dir=" + user_data_dir;
         argv += "--remote-debugging-pipe";
         argv += "--autoplay-policy=no-user-gesture-required";
         argv += "--disable-features=HardwareMediaKeyHandling";

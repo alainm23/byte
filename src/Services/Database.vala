@@ -513,6 +513,20 @@ public class Byte.Services.Database : Object {
         return return_value;
     }
 
+    public void clear_all () {
+        if (!is_opened) {
+            return;
+        }
+
+        db.exec ("DELETE FROM Songs; DELETE FROM Playlists; DELETE FROM PlaylistTracks;", null, out errormsg);
+        favorite_ids.remove_all ();
+        added_catalog_ids.remove_all ();
+
+        songs_changed ();
+        playlists_changed ();
+        favorites_changed ();
+    }
+
     public void replace_playlists (GenericArray<Objects.Playlist> playlists) {
         if (!is_opened) {
             return;

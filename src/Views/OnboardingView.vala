@@ -19,25 +19,29 @@ public class Byte.OnboardingView : Adw.Bin {
         };
 
         carousel.append (build_page (
-            "audio-x-generic-symbolic",
+            new Gtk.Image.from_icon_name (Byte.Config.APPLICATION_ID) {
+                pixel_size = 96
+            },
             _("Welcome to Byte"),
             _("A small and fast player for Apple Music, made for the Linux desktop.")
         ));
 
         carousel.append (build_page (
-            "audio-headphones-symbolic",
+            new Gtk.Image.from_resource ("/io/github/alainm23/byte/apple-music.png") {
+                pixel_size = 64
+            },
             _("Made for Apple Music"),
             _("Play your library, playlists and the full Apple Music catalog. Full songs require an active Apple Music subscription.")
         ));
 
         carousel.append (build_page (
-            "web-browser-symbolic",
-            _("Powered by Google Chrome"),
-            _("Apple protects its music, so Byte plays it through a hidden Google Chrome window. Google Chrome must be installed.")
+            build_symbolic ("web-browser-symbolic"),
+            _("Powered by Your Browser"),
+            _("Apple protects its music, so Byte plays it through a hidden browser window. Install Google Chrome, Microsoft Edge or Brave, from your distribution or from Flathub.")
         ));
 
         carousel.append (build_page (
-            "media-playback-start-symbolic",
+            build_symbolic ("media-playback-start-symbolic"),
             _("Ready to Listen"),
             _("Sign in with your Apple ID, or explore the catalog with 30-second previews.\n\nByte is not affiliated with Apple.")
         ));
@@ -116,15 +120,39 @@ public class Byte.OnboardingView : Adw.Bin {
         actions_stack.visible_child_name = index == carousel.n_pages - 1 ? "final" : "next";
     }
 
-    private Gtk.Widget build_page (string icon_name, string title, string description) {
-        var page = new Adw.StatusPage () {
-            icon_name = icon_name,
-            title = title,
-            description = description,
-            hexpand = true,
-            vexpand = true
+    private static Gtk.Widget build_symbolic (string icon_name) {
+        var image = new Gtk.Image.from_icon_name (icon_name) {
+            pixel_size = 64
         };
-        page.add_css_class ("compact");
+        image.add_css_class ("dimmed");
+        return image;
+    }
+
+    private static Gtk.Widget build_page (Gtk.Widget icon, string title, string description) {
+        icon.halign = Gtk.Align.CENTER;
+        icon.margin_bottom = 12;
+
+        var title_label = new Gtk.Label (title) {
+            wrap = true,
+            justify = Gtk.Justification.CENTER
+        };
+        title_label.add_css_class ("title-1");
+
+        var description_label = new Gtk.Label (description) {
+            wrap = true,
+            justify = Gtk.Justification.CENTER
+        };
+
+        var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 12) {
+            hexpand = true,
+            vexpand = true,
+            valign = Gtk.Align.CENTER,
+            margin_start = 24,
+            margin_end = 24
+        };
+        page.append (icon);
+        page.append (title_label);
+        page.append (description_label);
 
         return page;
     }

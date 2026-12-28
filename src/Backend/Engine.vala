@@ -8,6 +8,7 @@ public enum Byte.EngineState {
     SIGNED_OUT,
     SIGNING_IN,
     READY,
+    CHROME_MISSING,
     ERROR
 }
 
@@ -35,16 +36,41 @@ public class Byte.Engine : Object {
     private CdpClient? cdp = null;
     private string? page_session = null;
     private bool chrome_closed = false;
-    private string profile_dir;
+    private bool page_closed = false;
+    private string? browser = null;
+    private string data_dir;
 
     construct {
-        profile_dir = Path.build_filename (
-            Environment.get_user_data_dir (), Byte.Config.APPLICATION_ID, "chrome-profile"
-        );
+        data_dir = Path.build_filename (Environment.get_user_data_dir (), Byte.Config.APPLICATION_ID);
 
-        // The page needs seconds to render the account; the last known one is shown meanwhile.
         account_name = non_empty (Byte.Application.settings.get_string ("account-name"));
         account_avatar_url = non_empty (Byte.Application.settings.get_string ("account-avatar-url"));
+    }
+
+    public void delete_profile () {
+        try {
+            foreach (unowned string name in ChromeProcess.PROFILE_NAMES) {
+                delete_recursive (File.new_for_path (Path.build_filename (data_dir, name)));
+            }
+        } catch (Error e) {
+            warning ("Could not delete the Chrome profile: %s", e.message);
+        }
+    }
+
+    private static void delete_recursive (File file) throws Error {
+        if (!file.query_exists ()) {
+            return;
+        }
+
+        if (file.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) == FileType.DIRECTORY) {
+            var children = file.enumerate_children (FileAttribute.STANDARD_NAME, FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            FileInfo? info;
+            while ((info = children.next_file ()) != null) {
+                delete_recursive (file.get_child (info.get_name ()));
+            }
+        }
+
+        file.delete ();
     }
 
     private static string? non_empty (string value) {
@@ -69,6 +95,11 @@ public class Byte.Engine : Object {
     }
 
     public async void start () {
+        if (ChromeProcess.find_chrome () == null) {
+            state = EngineState.CHROME_MISSING;
+            return;
+        }
+
         state = EngineState.STARTING;
         error_message = null;
         try {
@@ -80,6 +111,7 @@ public class Byte.Engine : Object {
         }
 
         if (state == EngineState.READY) {
+            Byte.Application.settings.set_string ("browser", browser ?? "");
             load_account.begin ();
         } else if (state == EngineState.SIGNED_OUT) {
             set_account (null, null);
@@ -93,11 +125,23 @@ public class Byte.Engine : Object {
             warning ("Sign out failed: %s", e.message);
         }
 
+        if (cdp != null) {
+            var args = new Json.Object ();
+            args.set_string_member ("origin", "https://music.apple.com");
+            args.set_string_member ("storageTypes", "all");
+            try {
+                yield cdp.send ("Storage.clearDataForOrigin", args);
+                yield cdp.send ("Storage.clearCookies");
+            } catch (Error e) {
+                warning ("Clearing the Apple Music session failed: %s", e.message);
+            }
+        }
+
+        set_account (null, null);
         yield close_chrome ();
         yield start ();
     }
 
-    // The account only exists in the page's DOM, which renders after MusicKit is ready.
     private async void load_account () {
         for (int i = 0; i < 10 && state == EngineState.READY; i++) {
             try {
@@ -107,7 +151,6 @@ public class Byte.Engine : Object {
                     string? name = get_json_string (account, "name");
                     string? avatar = get_json_string (account, "avatar");
 
-                    // Keep the cached values for whatever the page has not rendered yet.
                     set_account (name ?? account_name, avatar ?? account_avatar_url);
 
                     if (name != null && avatar != null) {
@@ -131,6 +174,11 @@ public class Byte.Engine : Object {
     }
 
     public async void sign_in () {
+        if (ChromeProcess.find_chrome () == null) {
+            state = EngineState.CHROME_MISSING;
+            return;
+        }
+
         state = EngineState.SIGNING_IN;
         error_message = null;
 
@@ -140,10 +188,9 @@ public class Byte.Engine : Object {
             bool authorized = status.get_boolean_member ("authorized");
 
             if (!authorized) {
-                // Not awaited: the Apple ID popup can stay open for minutes, so status is polled instead.
                 yield cdp.evaluate (page_session, "window.__byteBridge.signin().catch(() => false)", false);
 
-                for (int i = 0; i < 300 && !authorized && !chrome_closed; i++) {
+                for (int i = 0; i < 300 && !authorized && !window_closed (); i++) {
                     yield sleep_ms (2000);
                     try {
                         yield cdp.evaluate (page_session, BRIDGE_JS);
@@ -157,11 +204,12 @@ public class Byte.Engine : Object {
             }
 
             if (authorized) {
-                // Chrome writes cookies lazily; closing right away loses the session.
                 yield sleep_ms (3000);
             }
         } catch (Error e) {
-            warning ("Sign in failed: %s", e.message);
+            if (!(e is IOError.CANCELLED)) {
+                warning ("Sign in failed: %s", e.message);
+            }
         }
 
         yield close_chrome ();
@@ -342,11 +390,10 @@ public class Byte.Engine : Object {
     }
 
     private async Json.Node? run_bridge (string expression, uint timeout_seconds = 15) throws Error {
-        if (state != EngineState.READY || cdp == null) {
+        if ((state != EngineState.READY && state != EngineState.SIGNED_OUT) || cdp == null) {
             throw new IOError.NOT_CONNECTED ("Apple Music is not connected");
         }
 
-        // The page can navigate on its own and drop the bridge.
         yield cdp.evaluate (page_session, BRIDGE_JS);
         return yield cdp.evaluate (page_session, expression, true, timeout_seconds);
     }
@@ -395,7 +442,6 @@ public class Byte.Engine : Object {
         cdp = null;
         page_session = null;
 
-        // A graceful Browser.close lets Chrome flush the session to disk; killing it does not.
         if (old_cdp != null && !chrome_closed) {
             try {
                 yield old_cdp.send ("Browser.close", null, null, 5);
@@ -406,25 +452,35 @@ public class Byte.Engine : Object {
         yield old_chrome.shutdown ();
     }
 
+    private bool window_closed () {
+        return chrome_closed || page_closed;
+    }
+
     private async Json.Object open (bool visible) throws Error {
         string? chrome_path = ChromeProcess.find_chrome ();
+        browser = chrome_path;
         if (chrome_path == null) {
             throw new IOError.NOT_FOUND (_("Google Chrome was not found. It is required to play Apple Music."));
         }
 
-        DirUtils.create_with_parents (profile_dir, 0700);
 
         chrome_closed = false;
-        chrome = ChromeProcess.launch (chrome_path, profile_dir, visible);
+        page_closed = false;
+        chrome = ChromeProcess.launch (chrome_path, data_dir, visible);
         var client = new CdpClient (chrome.from_chrome, chrome.to_chrome);
         cdp = client;
-        // The previous Chrome's pipe can close late; it must not end the new one's sign in.
         client.closed.connect (() => {
             if (cdp == client) {
                 chrome_closed = true;
             }
         });
         client.event_received.connect ((method, args, session_id) => {
+            if (cdp == client && method == "Target.detachedFromTarget" && page_session != null
+                && args.get_string_member ("sessionId") == page_session) {
+                page_closed = true;
+                return;
+            }
+
             if (cdp == client && method == "Runtime.bindingCalled"
                 && args.get_string_member ("name") == "__byteEvent") {
                 handle_bridge_payload (args.get_string_member ("payload"));
@@ -433,7 +489,7 @@ public class Byte.Engine : Object {
         client.start ();
 
         string? session = null;
-        for (int i = 0; i < 40 && session == null; i++) {
+        for (int i = 0; i < 40 && session == null && !window_closed (); i++) {
             var response = yield cdp.send ("Target.getTargets");
             var infos = response.get_array_member ("targetInfos");
 
@@ -455,6 +511,10 @@ public class Byte.Engine : Object {
             }
         }
 
+        if (window_closed ()) {
+            throw new IOError.CANCELLED ("The browser window was closed");
+        }
+
         if (session == null) {
             throw new IOError.FAILED ("%s", _("The Apple Music page did not load."));
         }
@@ -463,7 +523,6 @@ public class Byte.Engine : Object {
 
         yield cdp.send ("Runtime.enable", null, session);
 
-        // Asks the page to skip its motion artwork; the bridge still stops any video that plays.
         try {
             var feature = new Json.Object ();
             feature.set_string_member ("name", "prefers-reduced-motion");
@@ -480,8 +539,7 @@ public class Byte.Engine : Object {
         binding.set_string_member ("name", "__byteEvent");
         yield cdp.send ("Runtime.addBinding", binding, session);
 
-        // The page navigates while it boots and wipes window, so the bridge is injected on every attempt.
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 60 && !window_closed (); i++) {
             try {
                 yield cdp.evaluate (session, BRIDGE_JS);
                 var node = yield cdp.evaluate (session, "window.__byteBridge.status()");
@@ -492,6 +550,10 @@ public class Byte.Engine : Object {
             }
 
             yield sleep_ms (500);
+        }
+
+        if (window_closed ()) {
+            throw new IOError.CANCELLED ("The browser window was closed");
         }
 
         throw new IOError.TIMED_OUT ("%s", _("Apple Music did not become ready in time."));

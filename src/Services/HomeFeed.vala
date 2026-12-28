@@ -8,6 +8,8 @@ public class Byte.Services.HomeFeed : Object {
     public const string RECOMMENDATIONS = "recommendations";
     public const string HEAVY_ROTATION = "heavyRotation";
     public const string RECENTLY_ADDED = "recentlyAdded";
+    public const string TOP_ALBUMS = "topAlbums";
+    public const string TOP_PLAYLISTS = "topPlaylists";
 
     public bool refreshing { get; private set; default = false; }
 
@@ -60,6 +62,12 @@ public class Byte.Services.HomeFeed : Object {
         }
 
         refreshing = false;
+    }
+
+    public void clear () {
+        data = new Json.Object ();
+        save ();
+        changed ();
     }
 
     public GenericArray<Objects.MediaItem> get_shelf (string key) {

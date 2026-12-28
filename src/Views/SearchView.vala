@@ -107,6 +107,10 @@ public class Byte.SearchView : Adw.Bin {
             search ();
         });
         Byte.Application.settings.changed["recent-searches"].connect (update_recent);
+        Byte.Engine.get_default ().notify["state"].connect (() => {
+            update_scope_chips ();
+            search ();
+        });
         update_scope_chips ();
 
         search_entry.search_changed.connect (search);
@@ -180,6 +184,10 @@ public class Byte.SearchView : Adw.Bin {
             chip.group = first_chip;
             first_chip = first_chip ?? chip;
 
+            if (i == 0) {
+                chip.active = true;
+            }
+
             string name = names[i];
             chip.toggled.connect (() => {
                 if (chip.active) {
@@ -191,7 +199,6 @@ public class Byte.SearchView : Adw.Bin {
             filter_chips[name] = chip;
             chips_box.append (chip);
         }
-        filter_chips["all"].active = true;
 
         top_result_bin = new Adw.Bin ();
 
@@ -321,6 +328,10 @@ public class Byte.SearchView : Adw.Bin {
     }
 
     private void on_scope_toggled () {
+        if (signed_out ()) {
+            return;
+        }
+
         string scope = catalog_chip.active ? "catalog" : "library";
         if (Byte.Application.settings.get_string ("search-scope") != scope) {
             Byte.Application.settings.set_string ("search-scope", scope);
@@ -328,6 +339,8 @@ public class Byte.SearchView : Adw.Bin {
     }
 
     private void update_scope_chips () {
+        library_chip.visible = !signed_out ();
+
         if (in_catalog ()) {
             catalog_chip.active = true;
         } else {
@@ -409,7 +422,11 @@ public class Byte.SearchView : Adw.Bin {
     }
 
     private bool in_catalog () {
-        return Byte.Application.settings.get_string ("search-scope") == "catalog";
+        return signed_out () || Byte.Application.settings.get_string ("search-scope") == "catalog";
+    }
+
+    private static bool signed_out () {
+        return Byte.Engine.get_default ().state == Byte.EngineState.SIGNED_OUT;
     }
 
     private void show_idle_page () {
