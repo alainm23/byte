@@ -3,11 +3,22 @@ name: Release
 on:
   pull_request:
     types: [closed]
+  
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v1.0.0'
+        required: true
+
+permissions:
+  contents: write
 
 jobs:
   create-release:
     if: github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'Release')
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - name: Checkout code
@@ -50,5 +61,43 @@ jobs:
           name: Byte ${{ steps.version.outputs.version }}
           body: |
             ${{ steps.changelog.outputs.changelog }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  flatpak-bundle:
+    needs: create-release
+    if: always() && (needs.create-release.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || format('v{0}', needs.create-release.outputs.version) }}
+
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Work around overlayfs EXDEV in the flatpak install
+        run: |
+          cp -a /var/lib/flatpak /var/lib/flatpak.copy
+          rm -rf /var/lib/flatpak
+          mv /var/lib/flatpak.copy /var/lib/flatpak
+
+      - name: Build the Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: byte-x86_64.flatpak
+          manifest-path: build-aux/io.github.alainm23.byte.json
+          cache-key: flatpak-builder-release-${{ env.TAG }}
+          upload-artifact: false
+
+      - name: Attach the bundle to the release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          files: byte-x86_64.flatpak
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
