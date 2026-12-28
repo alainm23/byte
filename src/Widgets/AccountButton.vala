@@ -78,10 +78,10 @@ public class Byte.Widgets.AccountButton : Adw.Bin {
         });
         sync_text_box.append (sync_label);
 
-        var sync_content = create_row ("view-refresh-symbolic", sync_text_box);
+        var sync_content = create_row (sync_text_box);
 
         sync_button = create_item (sync_content, "win.sync");
-        sign_in_button = create_item (create_row ("avatar-default-symbolic", new Gtk.Label (_("Sign In")) {
+        sign_in_button = create_item (create_row (new Gtk.Label (_("Sign In")) {
             halign = Gtk.Align.START
         }), "win.sign-in");
 
@@ -103,10 +103,10 @@ public class Byte.Widgets.AccountButton : Adw.Bin {
             margin_top = 4,
             margin_bottom = 4
         });
-        content_box.append (create_item (create_row ("input-keyboard-symbolic", new Gtk.Label (_("Keyboard Shortcuts")) {
+        content_box.append (create_item (create_row (new Gtk.Label (_("Keyboard Shortcuts")) {
             halign = Gtk.Align.START
         }, "Ctrl+?"), "win.show-shortcuts"));
-        content_box.append (create_item (create_row ("help-about-symbolic", new Gtk.Label (_("About Byte")) {
+        content_box.append (create_item (create_row (new Gtk.Label (_("About Byte")) {
             halign = Gtk.Align.START
         }), "win.about"));
 
@@ -146,11 +146,10 @@ public class Byte.Widgets.AccountButton : Adw.Bin {
         return button;
     }
 
-    private Gtk.Widget create_row (string icon_name, Gtk.Widget text, string? shortcut = null) {
+    private Gtk.Widget create_row (Gtk.Widget text, string? shortcut = null) {
         text.hexpand = true;
 
         var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
-        box.append (new Gtk.Image.from_icon_name (icon_name));
         box.append (text);
 
         if (shortcut != null) {

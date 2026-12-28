@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 31;
+  const VERSION = 32;
 
   // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
   // and the song stalls with the whole track buffered. Byte never plays videos itself.
@@ -375,6 +375,18 @@ namespace Byte {
           return [];
         }
       };
+
+      if (!mk.isAuthorized) {
+        let results = {};
+        try {
+          const response = responseBody(await mk.api.music('/v1/catalog/' + (mk.storefrontId || 'us') + '/charts', {
+            types: 'albums,playlists', limit: 15
+          }));
+          results = (response && response.results) || {};
+        } catch (e) {}
+        const chart = (key) => (results[key] && results[key][0] && results[key][0].data) || [];
+        return { topAlbums: chart('albums'), topPlaylists: chart('playlists') };
+      }
 
       const [recentlyPlayed, recommendations, heavyRotation, recentlyAdded] = await Promise.all([
         read('/v1/me/recent/played', 10),

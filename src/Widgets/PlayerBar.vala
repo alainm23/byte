@@ -29,8 +29,12 @@ public class Byte.Widgets.PlayerBar : Adw.Bin {
             hexpand = true,
             valign = Gtk.Align.CENTER
         };
+        var artist_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        artist_box.append (Byte.NowPlayingView.build_preview_badge ());
+        artist_box.append (artist_label);
+
         labels_box.append (title_label);
-        labels_box.append (artist_label);
+        labels_box.append (artist_box);
 
         play_icon = new Gtk.Image ();
 

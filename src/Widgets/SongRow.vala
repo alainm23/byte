@@ -194,11 +194,16 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         play_section.append (_("Play Next"), "song.play-next");
         play_section.append (_("Add to Queue"), "song.add-to-queue");
 
+        bool signed_in = Byte.Engine.get_default ().state == Byte.EngineState.READY;
+
         var library_section = new GLib.Menu ();
-        if (!Services.Database.get_default ().in_library (song)) {
+        if (signed_in && !Services.Database.get_default ().in_library (song)) {
             library_section.append (_("Add to Library"), "song.add-to-library");
         }
-        library_section.append (is_favorite () ? _("Remove from Favorites") : _("Favorite"), "song.toggle-favorite");
+        if (signed_in) {
+            library_section.append (is_favorite () ? _("Remove from Favorites") : _("Favorite"),
+                "song.toggle-favorite");
+        }
 
         var go_section = new GLib.Menu ();
         if (go_to_artist && song.artist != null && song.artist != "") {
@@ -210,12 +215,14 @@ public class Byte.Widgets.SongRow : Gtk.Box {
 
         var menu = new GLib.Menu ();
         menu.append_section (null, play_section);
-        menu.append_section (null, library_section);
+        if (library_section.get_n_items () > 0) {
+            menu.append_section (null, library_section);
+        }
         if (go_section.get_n_items () > 0) {
             menu.append_section (null, go_section);
         }
 
-        if (song.id.has_prefix ("i.")) {
+        if (signed_in && song.id.has_prefix ("i.")) {
             var remove_section = new GLib.Menu ();
             remove_section.append (_("Remove from Library"), "song.remove-from-library");
             menu.append_section (null, remove_section);

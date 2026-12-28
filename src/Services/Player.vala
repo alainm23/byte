@@ -52,7 +52,8 @@ public class Byte.Services.Player : Object {
         notify["current-id"].connect (load_favorite);
 
         engine.notify["state"].connect (() => {
-            if (engine.state != Byte.EngineState.READY) {
+            // Chrome restarts on every state but these, and the queue goes with it.
+            if (engine.state != Byte.EngineState.READY && engine.state != Byte.EngineState.SIGNED_OUT) {
                 current_id = null;
                 current_catalog_id = null;
                 queue.remove_all ();
@@ -239,7 +240,7 @@ public class Byte.Services.Player : Object {
         can_favorite = false;
 
         string? id = rating_id ();
-        if (id == null) {
+        if (id == null || engine.state != Byte.EngineState.READY) {
             return;
         }
 

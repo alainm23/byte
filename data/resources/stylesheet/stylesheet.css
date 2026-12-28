@@ -167,3 +167,12 @@ button.chip:checked {
     padding: 4px;
     border-radius: 10px;
 }
+
+.preview-badge {
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 0.75em;
+    font-weight: 700;
+    color: @accent_fg_color;
+    background-color: @accent_bg_color;
+}
