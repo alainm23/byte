@@ -8,14 +8,25 @@ Byte is a compact Apple Music client built with Vala, GTK 4 and libadwaita. It i
 
 > **Byte is not created by, affiliated with, or endorsed by Apple.** Apple Music is a trademark of Apple Inc. An active Apple Music subscription is required to play full songs.
 
+<div align="center">
+  <img src="data/screenshots/home.png" width="22%" alt="Home">
+  <img src="data/screenshots/songs.png" width="22%" alt="Songs">
+  <img src="data/screenshots/artist.png" width="22%" alt="Artist">
+  <img src="data/screenshots/lyrics.png" width="22%" alt="Lyrics">
+</div>
+
 ## Features
 
 - Sign in with your Apple ID; the session is kept between launches
-- Your library songs, cached locally so they show up instantly
-- Background library sync with progress in the header
-- Playback with play, pause and next, and artwork in the player bar
-- Account name and avatar in the sidebar
-- Compact window that adapts to wider sizes
+- Home with recently played, made for you and heavy rotation
+- Your library songs, albums, artists and playlists, cached locally so they show up instantly
+- Background library sync with progress in the header, plus Sync Now in the account menu
+- Search your library or the Apple Music catalog, with recent searches, filters and a top result
+- Album, artist and playlist pages, for your library and for the catalog
+- Full player with shuffle, repeat, Up Next queue and synced lyrics
+- Favorites, add to and remove from your library, play next and add to queue
+- MPRIS media controls and track notifications
+- Compact, mobile-first layout with bottom tabs
 
 ## How it works
 
@@ -43,10 +54,11 @@ Dependencies:
 - `valac`
 - `meson` >= 1.0
 - `gtk4`
-- `libadwaita-1` >= 1.6
+- `libadwaita-1` >= 1.8
 - `json-glib-1.0`
 - `sqlite3`
 - `libsoup-3.0`
+- `gdk-pixbuf-2.0`
 
 Build and run without installing:
 
