@@ -10,7 +10,23 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 12;
+  const VERSION = 31;
+
+  // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
+  // and the song stalls with the whole track buffered. Byte never plays videos itself.
+  if (!window.__byteVideosStopped) {
+    window.__byteVideosStopped = true;
+    const stopVideo = (video) => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+    document.querySelectorAll('video').forEach(stopVideo);
+    document.addEventListener('play', (event) => {
+      if (event.target instanceof HTMLVideoElement) stopVideo(event.target);
+    }, true);
+  }
+
   if (window.__byteBridge && window.__byteBridge.version === VERSION) return true;
 
   const instance = () => {
@@ -34,6 +50,27 @@ namespace Byte {
     return (artwork && artwork.url) || null;
   };
 
+  // Only what follows the current track; index is the item's place in the whole queue,
+  // which changeToMediaAtIndex expects.
+  const queueSnapshot = (mk) => {
+    const queue = mk.queue;
+    const items = (queue && queue.items) || [];
+    const position = queue ? queue.position : -1;
+    const upcoming = [];
+    for (let i = Math.max(position + 1, 0); i < items.length; i++) {
+      const item = items[i];
+      upcoming.push({
+        index: i,
+        id: String(item.id),
+        title: item.title || (item.attributes && item.attributes.name) || '',
+        artist: item.artistName || (item.attributes && item.attributes.artistName) || '',
+        durationMs: item.playbackDuration || (item.attributes && item.attributes.durationInMillis) || 0,
+        artwork: artworkUrl(item)
+      });
+    }
+    return { position, items: upcoming };
+  };
+
   const snapshot = (mk) => {
     const item = mk.nowPlayingItem;
     return {
@@ -53,6 +90,54 @@ namespace Byte {
   // Depending on the MusicKit version, api.music() returns the body or wraps it in { data }.
   const responseBody = (response) =>
     response && response.data && !Array.isArray(response.data) ? response.data : response;
+
+  // Pages in parallel when the answer carries meta.total, otherwise follows next one by one.
+  const fetchAll = async (mk, path, params, progress) => {
+    const page = async (offset) =>
+      responseBody(await mk.api.music(path, Object.assign({ limit: PAGE_SIZE, offset }, params)));
+
+    const first = await page(0);
+    const items = (first.data || []).slice();
+    const total = (first.meta && first.meta.total) || 0;
+    const report = () => { if (progress) progress(items.length, total); };
+    report();
+
+    if (total) {
+      const offsets = [];
+      for (let offset = PAGE_SIZE; offset < total; offset += PAGE_SIZE) offsets.push(offset);
+      for (let i = 0; i < offsets.length; i += PARALLEL_PAGES) {
+        const pages = await Promise.all(offsets.slice(i, i + PARALLEL_PAGES).map(page));
+        pages.forEach((p) => Array.prototype.push.apply(items, p.data || []));
+        report();
+      }
+    } else {
+      let next = first.next;
+      while (next) {
+        const p = responseBody(await mk.api.music(next));
+        Array.prototype.push.apply(items, p.data || []);
+        next = p.next;
+        report();
+      }
+    }
+
+    return items;
+  };
+
+  // Writes answer 202/204 with an empty body, which api.music() fails to parse as JSON, and
+  // it caches reads. MusicKit's request builder signs the same way and leaves the body alone.
+  const apiRequest = (mk, path, method, body) => {
+    const client = mk.api && mk.api.client;
+    if (!client || typeof client.createRequest !== 'function') {
+      throw new Error('MusicKit request client unavailable');
+    }
+    const request = { params: {}, method };
+    if (body !== undefined) request.body = body;
+    return client.createRequest(path, request).send();
+  };
+
+  // Library ids (i.xxx) are rated under library-songs, catalog ids under songs.
+  const ratingPath = (id) =>
+    '/v1/me/ratings/' + (String(id).startsWith('i.') ? 'library-songs/' : 'songs/') + encodeURIComponent(id);
 
   let subscribed = false;
   const PAGE_SIZE = 100;
@@ -90,6 +175,103 @@ namespace Byte {
       subscribed = true;
       ['playbackStateDidChange', 'nowPlayingItemDidChange', 'playbackTimeDidChange']
         .forEach((name) => mk.addEventListener(name, () => emit(name, snapshot(mk))));
+      ['queueItemsDidChange', 'queuePositionDidChange', 'nowPlayingItemDidChange']
+        .forEach((name) => mk.addEventListener(name, () => emit('queueChanged', queueSnapshot(mk))));
+      return true;
+    },
+
+    queue() {
+      const mk = instance();
+      return mk ? queueSnapshot(mk) : { position: -1, items: [] };
+    },
+
+    // A song without a rating answers 404.
+    async isFavorite(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk, ratingPath(id), 'GET');
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error('Reading the rating failed: HTTP ' + response.status);
+      const body = await response.json();
+      const rating = body && body.data && body.data[0];
+      return !!(rating && rating.attributes && rating.attributes.value === 1);
+    },
+
+    // Favoriting is a rating of 1; removing it deletes the rating. A favorite song also
+    // lands in the Favorite Songs playlist.
+    async setFavorite(id, favorite) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = favorite
+        ? await apiRequest(mk, ratingPath(id), 'PUT', { type: 'rating', attributes: { value: 1 } })
+        : await apiRequest(mk, ratingPath(id), 'DELETE');
+      if (!response.ok && !(response.status === 404 && !favorite)) {
+        throw new Error('Rating failed: HTTP ' + response.status);
+      }
+      return true;
+    },
+
+    // Apple deletes by library id (i.xxx); a catalog id answers 500. The song also leaves every
+    // library playlist that held it.
+    async removeSong(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk, '/v1/me/library/songs/' + encodeURIComponent(id), 'DELETE');
+      if (!response.ok) throw new Error('Removing from the library failed: HTTP ' + response.status);
+      return true;
+    },
+
+    // Takes a catalog id; Apple answers 202 and adds the song in the background.
+    async addSong(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk, '/v1/me/library?ids[songs]=' + encodeURIComponent(id), 'POST');
+      if (!response.ok) throw new Error('Adding to the library failed: HTTP ' + response.status);
+      return true;
+    },
+
+    async queueSong(id, next) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const descriptor = { songs: [id] };
+      if (next) await mk.playNext(descriptor); else await mk.playLater(descriptor);
+      return true;
+    },
+
+    async searchCatalog(term) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const storefront = mk.storefrontId || 'us';
+      const response = responseBody(await mk.api.music('/v1/catalog/' + storefront + '/search', {
+        term, types: 'songs,albums,artists,playlists', limit: 15
+      }));
+      const results = (response && response.results) || {};
+      const data = (key) => (results[key] && results[key].data) || [];
+      return {
+        songs: data('songs'), albums: data('albums'), artists: data('artists'), playlists: data('playlists')
+      };
+    },
+
+    // Uploaded songs (library ids start with "i.") have no lyrics. A song without lyrics
+    // answers 404, which is reported as null rather than as an error.
+    async lyrics(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      if (!id || id.startsWith('i.')) return { ttml: null };
+      const storefront = mk.storefrontId || 'us';
+      try {
+        const response = responseBody(await mk.api.music('/v1/catalog/' + storefront + '/songs/' + id + '/lyrics'));
+        const item = response && response.data && response.data[0];
+        return { ttml: (item && item.attributes && item.attributes.ttml) || null };
+      } catch (e) {
+        if (e && (e.status === 404 || e.errorCode === 'NOT_FOUND')) return { ttml: null };
+        throw e;
+      }
+    },
+    async jumpTo(index) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      await mk.changeToMediaAtIndex(index);
       return true;
     },
 
@@ -204,6 +386,14 @@ namespace Byte {
       return { recentlyPlayed, recommendations, heavyRotation, recentlyAdded };
     },
 
+    setRepeat(mode) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const modes = (window.MusicKit && window.MusicKit.PlayerRepeatMode) || { none: 0, one: 1, all: 2 };
+      mk.repeatMode = modes[mode] !== undefined ? modes[mode] : modes.none;
+      return true;
+    },
+
     async control(action) {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');
@@ -226,36 +416,78 @@ namespace Byte {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');
 
-      const body = responseBody;
-      const page = async (offset) =>
-        // Library songs carry no dateAdded; their included library albums do.
-        body(await mk.api.music('/v1/me/library/songs', { limit: PAGE_SIZE, offset, include: 'albums' }));
+      const progress = (loaded, total) => emit('librarySyncProgress', { loaded, total });
 
-      const first = await page(0);
-      const songs = (first.data || []).slice();
-      const total = (first.meta && first.meta.total) || 0;
-      const progress = () => emit('librarySyncProgress', { loaded: songs.length, total });
-      progress();
-
-      if (total) {
-        const offsets = [];
-        for (let offset = PAGE_SIZE; offset < total; offset += PAGE_SIZE) offsets.push(offset);
-        for (let i = 0; i < offsets.length; i += PARALLEL_PAGES) {
-          const pages = await Promise.all(offsets.slice(i, i + PARALLEL_PAGES).map(page));
-          pages.forEach((p) => Array.prototype.push.apply(songs, p.data || []));
-          progress();
-        }
-      } else {
-        let next = first.next;
-        while (next) {
-          const p = body(await mk.api.music(next));
-          Array.prototype.push.apply(songs, p.data || []);
-          next = p.next;
-          progress();
-        }
+      // Library songs carry no dateAdded; their included library albums do. inFavorites marks
+      // the favorites in the same answer, and the plain listing is the fallback if Apple refuses it.
+      try {
+        return await fetchAll(mk, '/v1/me/library/songs', { include: 'albums', extend: 'inFavorites' }, progress);
+      } catch (e) {
+        return fetchAll(mk, '/v1/me/library/songs', { include: 'albums' }, progress);
       }
+    },
 
-      return songs;
+    async libraryPlaylists() {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+
+      return fetchAll(mk, '/v1/me/library/playlists', {}, null);
+    },
+
+    // Apple answers an empty playlist's tracks with a 404 instead of an empty list.
+    // Home items can be library albums (l.xxx); search results are catalog albums.
+    async artistCatalog(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const base = '/v1/catalog/' + (mk.storefrontId || 'us') + '/artists/' + encodeURIComponent(id);
+      const [songs, albums] = await Promise.all([
+        mk.api.music(base + '/view/top-songs', { limit: 20 }).then(responseBody),
+        mk.api.music(base + '/albums', { limit: 100 }).then(responseBody)
+      ]);
+      return { songs: (songs && songs.data) || [], albums: (albums && albums.data) || [] };
+    },
+
+    // Catalog artist and album of a song, for songs whose artist or album is not in the library.
+    async songLinks(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const path = '/v1/catalog/' + (mk.storefrontId || 'us') + '/songs/' + encodeURIComponent(id);
+      const response = responseBody(await mk.api.music(path, { include: 'artists,albums' }));
+      const song = response && response.data && response.data[0];
+      const relationships = (song && song.relationships) || {};
+      const first = (key) => relationships[key] && relationships[key].data && relationships[key].data[0];
+      const describe = (item) => item ? {
+        id: item.id,
+        name: (item.attributes && item.attributes.name) || null,
+        artist: (item.attributes && item.attributes.artistName) || null,
+        artwork: (item.attributes && item.attributes.artwork && item.attributes.artwork.url) || null
+      } : null;
+      return { artist: describe(first('artists')), album: describe(first('albums')) };
+    },
+
+    async albumTracks(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const path = id.startsWith('l.')
+        ? '/v1/me/library/albums/' + encodeURIComponent(id) + '/tracks'
+        : '/v1/catalog/' + (mk.storefrontId || 'us') + '/albums/' + encodeURIComponent(id) + '/tracks';
+      return fetchAll(mk, path, {}, null);
+    },
+
+    async playlistTracks(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+
+      try {
+        // Library playlists are p.xxx; catalog playlists (search, Home) are pl.xxx.
+        const path = id.startsWith('pl.')
+          ? '/v1/catalog/' + (mk.storefrontId || 'us') + '/playlists/' + encodeURIComponent(id) + '/tracks'
+          : '/v1/me/library/playlists/' + encodeURIComponent(id) + '/tracks';
+        return await fetchAll(mk, path, {}, null);
+      } catch (e) {
+        if ((e && e.status === 404) || /404|NOT_FOUND/i.test(String(e && (e.message || e)))) return [];
+        throw e;
+      }
     }
   };
 

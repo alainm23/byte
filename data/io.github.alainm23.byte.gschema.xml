@@ -76,10 +76,37 @@
       <default>'descending'</default>
       <summary>Albums sort order</summary>
     </key>
+    <key name="repeat-mode" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="all"/>
+        <choice value="one"/>
+      </choices>
+      <default>'none'</default>
+      <summary>Repeat mode</summary>
+    </key>
+    <key name="search-scope" type="s">
+      <choices>
+        <choice value="library"/>
+        <choice value="catalog"/>
+      </choices>
+      <default>'library'</default>
+      <summary>Where search looks</summary>
+    </key>
     <key name="shuffle" type="b">
       <default>false</default>
       <summary>Shuffle</summary>
       <description>Whether songs play in random order.</description>
+    </key>
+    <key name="recent-searches" type="as">
+      <default>[]</default>
+      <summary>Recent searches</summary>
+      <description>Most recent first.</description>
+    </key>
+    <key name="last-synced" type="x">
+      <default>0</default>
+      <summary>Last library sync</summary>
+      <description>Unix time of the last successful library sync.</description>
     </key>
     <key name="onboarding-completed" type="b">
       <default>false</default>

@@ -15,6 +15,8 @@ public class Byte.Services.Database : Object {
         WHERE album IS NOT NULL AND album != '' AND artist IS NOT NULL AND artist != ''
     """;
 
+    private GenericSet<string> favorite_ids = new GenericSet<string> (str_hash, str_equal);
+
     private Sqlite.Database db;
     private string db_path;
     private string errormsg;
@@ -23,6 +25,9 @@ public class Byte.Services.Database : Object {
     public bool is_opened { get; private set; default = false; }
 
     public signal void songs_changed ();
+    public signal void favorites_changed ();
+    public signal void playlists_changed ();
+    public signal void playlist_tracks_changed (string playlist_id);
 
     private static Database? _instance;
     public static Database get_default () {
@@ -47,6 +52,7 @@ public class Byte.Services.Database : Object {
         patch_database ();
         create_indexes ();
         is_opened = true;
+        load_favorites ();
     }
 
     private void create_tables () {
@@ -63,7 +69,45 @@ public class Byte.Services.Database : Object {
                 artwork_url     TEXT,
                 date_added      TEXT,
                 position        INTEGER,
-                release_date    TEXT
+                release_date    TEXT,
+                favorite        INTEGER DEFAULT 0
+            );
+        """;
+
+        if (db.exec (sql, null, out errormsg) != Sqlite.OK) {
+            warning (errormsg);
+        }
+
+        sql = """
+            CREATE TABLE IF NOT EXISTS PlaylistTracks (
+                playlist_id     TEXT NOT NULL,
+                position        INTEGER NOT NULL,
+                id              TEXT NOT NULL,
+                catalog_id      TEXT,
+                title           TEXT NOT NULL,
+                artist          TEXT,
+                album           TEXT,
+                duration_ms     INTEGER,
+                track_number    INTEGER,
+                disc_number     INTEGER,
+                artwork_url     TEXT,
+                release_date    TEXT,
+                PRIMARY KEY (playlist_id, position)
+            );
+        """;
+
+        if (db.exec (sql, null, out errormsg) != Sqlite.OK) {
+            warning (errormsg);
+        }
+
+        sql = """
+            CREATE TABLE IF NOT EXISTS Playlists (
+                id              TEXT PRIMARY KEY,
+                name            TEXT NOT NULL,
+                description     TEXT,
+                artwork_url     TEXT,
+                date_added      TEXT,
+                position        INTEGER
             );
         """;
 
@@ -72,9 +116,9 @@ public class Byte.Services.Database : Object {
         }
     }
 
-    // Columns added after the first release; the next sync fills them in.
     private void patch_database () {
         add_column ("Songs", "release_date", "TEXT");
+        add_column ("Songs", "favorite", "INTEGER DEFAULT 0");
     }
 
     private void add_column (string table, string column, string type) {
@@ -122,6 +166,11 @@ public class Byte.Services.Database : Object {
         return query_songs ("ORDER BY date_added IS NULL, date_added DESC, position", null, null);
     }
 
+    public GenericArray<Objects.Song> get_recent_songs (int limit) {
+        return query_songs ("ORDER BY date_added IS NULL, date_added DESC, album, disc_number, track_number LIMIT %d"
+            .printf (limit), null, null);
+    }
+
     public GenericArray<Objects.Song> get_artist_songs (string artist) {
         return query_songs ("WHERE artist = $artist ORDER BY album, disc_number, track_number", artist, null);
     }
@@ -131,7 +180,6 @@ public class Byte.Services.Database : Object {
             artist, album);
     }
 
-    // The API has no "changed since", so every sync replaces the whole table in one transaction.
     public void replace_songs (GenericArray<Objects.Song> songs) {
         if (!is_opened) {
             return;
@@ -144,9 +192,9 @@ public class Byte.Services.Database : Object {
 
         sql = """
             INSERT OR REPLACE INTO Songs (id, catalog_id, title, artist, album, duration_ms,
-                track_number, disc_number, artwork_url, date_added, position, release_date)
+                track_number, disc_number, artwork_url, date_added, position, release_date, favorite)
             VALUES ($id, $catalog_id, $title, $artist, $album, $duration_ms,
-                $track_number, $disc_number, $artwork_url, $date_added, $position, $release_date);
+                $track_number, $disc_number, $artwork_url, $date_added, $position, $release_date, $favorite);
         """;
 
         db.prepare_v2 (sql, sql.length, out stmt);
@@ -165,6 +213,7 @@ public class Byte.Services.Database : Object {
             set_parameter_str (stmt, "$date_added", song.date_added);
             set_parameter_int (stmt, "$position", song.position);
             set_parameter_str (stmt, "$release_date", song.release_date);
+            set_parameter_int (stmt, "$favorite", song.favorite ? 1 : 0);
 
             if (stmt.step () != Sqlite.DONE) {
                 warning ("Error: %d: %s", db.errcode (), db.errmsg ());
@@ -182,7 +231,106 @@ public class Byte.Services.Database : Object {
         }
 
         db.exec ("COMMIT;", null, out errormsg);
+        load_favorites ();
         songs_changed ();
+    }
+
+    public void remove_song (string id) {
+        if (!is_opened) {
+            return;
+        }
+
+        foreach (unowned string table in new string[] { "Songs", "PlaylistTracks" }) {
+            Sqlite.Statement stmt;
+
+            sql = "DELETE FROM %s WHERE id = $id;".printf (table);
+            db.prepare_v2 (sql, sql.length, out stmt);
+            set_parameter_str (stmt, "$id", id);
+            stmt.step ();
+        }
+
+        load_favorites ();
+        songs_changed ();
+    }
+
+    private GenericSet<string> added_catalog_ids = new GenericSet<string> (str_hash, str_equal);
+
+    public void mark_added (string catalog_id) {
+        added_catalog_ids.add (catalog_id);
+    }
+
+    public bool in_library (Objects.Song song) {
+        if (song.id.has_prefix ("i.") || added_catalog_ids.contains (song.id)) {
+            return true;
+        }
+
+        if (!is_opened) {
+            return false;
+        }
+
+        Sqlite.Statement stmt;
+        sql = "SELECT COUNT (*) FROM Songs WHERE id = $id OR catalog_id = $id;";
+        db.prepare_v2 (sql, sql.length, out stmt);
+        set_parameter_str (stmt, "$id", song.id);
+
+        return stmt.step () == Sqlite.ROW && stmt.column_int (0) > 0;
+    }
+
+    public bool is_favorite (Objects.Song song) {
+        return favorite_ids.contains (song.id) || (song.catalog_id != null && favorite_ids.contains (song.catalog_id));
+    }
+
+    public void mark_favorite (string? id, string? catalog_id, bool favorite) {
+        update_favorite_id (id, favorite);
+        update_favorite_id (catalog_id, favorite);
+
+        if (is_opened) {
+            Sqlite.Statement stmt;
+
+            sql = "UPDATE Songs SET favorite = $favorite WHERE id = $id OR catalog_id = $catalog_id;";
+            db.prepare_v2 (sql, sql.length, out stmt);
+            set_parameter_int (stmt, "$favorite", favorite ? 1 : 0);
+            set_parameter_str (stmt, "$id", id);
+            set_parameter_str (stmt, "$catalog_id", catalog_id);
+            stmt.step ();
+        }
+
+        favorites_changed ();
+    }
+
+    private void update_favorite_id (string? key, bool favorite) {
+        if (key == null) {
+            return;
+        }
+
+        if (favorite) {
+            favorite_ids.add (key);
+        } else {
+            favorite_ids.remove (key);
+        }
+    }
+
+    private void load_favorites () {
+        favorite_ids.remove_all ();
+        if (!is_opened) {
+            return;
+        }
+
+        Sqlite.Statement stmt;
+
+        sql = "SELECT id, catalog_id FROM Songs WHERE favorite = 1;";
+        db.prepare_v2 (sql, sql.length, out stmt);
+
+        while (stmt.step () == Sqlite.ROW) {
+            favorite_ids.add (stmt.column_text (0));
+
+            string? catalog_id = stmt.column_text (1);
+            if (catalog_id != null) {
+                favorite_ids.add (catalog_id);
+            }
+        }
+
+        favorites_changed ();
     }
 
     public int get_songs_count () {
@@ -245,7 +393,6 @@ public class Byte.Services.Database : Object {
         return count ("SELECT COUNT (DISTINCT artist) FROM Songs WHERE artist IS NOT NULL AND artist != '';");
     }
 
-    // With a single max () in the query, SQLite takes the bare artwork_url from the newest song.
     private GenericArray<Objects.Artist> query_artists (string condition, string? artist) {
         var return_value = new GenericArray<Objects.Artist> ();
         if (!is_opened) {
@@ -297,7 +444,6 @@ public class Byte.Services.Database : Object {
         return count ("SELECT COUNT (*) FROM (%s GROUP BY artist, album);".printf (ALBUM_GROUP));
     }
 
-    // Every track of an album shares its artwork, so any row's artwork_url will do.
     private GenericArray<Objects.Album> query_albums (string condition, string? artist, string? album) {
         var return_value = new GenericArray<Objects.Album> ();
         if (!is_opened) {
@@ -325,6 +471,164 @@ public class Byte.Services.Database : Object {
         }
 
         return return_value;
+    }
+
+    /*
+     *   Playlists
+     */
+
+    public GenericArray<Objects.Playlist> get_playlists () {
+        return query_playlists ("ORDER BY name COLLATE NOCASE", null);
+    }
+
+    public Objects.Playlist? get_playlist (string id) {
+        var playlists = query_playlists ("WHERE id = $id", id);
+        return playlists.length > 0 ? playlists[0] : null;
+    }
+
+    private GenericArray<Objects.Playlist> query_playlists (string clause, string? id) {
+        var return_value = new GenericArray<Objects.Playlist> ();
+        if (!is_opened) {
+            return return_value;
+        }
+
+        Sqlite.Statement stmt;
+
+        sql = "SELECT id, name, description, artwork_url, date_added, position FROM Playlists %s;".printf (clause);
+
+        db.prepare_v2 (sql, sql.length, out stmt);
+        set_parameter_str (stmt, "$id", id);
+
+        while (stmt.step () == Sqlite.ROW) {
+            var playlist = new Objects.Playlist ();
+            playlist.id = stmt.column_text (0);
+            playlist.name = stmt.column_text (1);
+            playlist.description = stmt.column_text (2);
+            playlist.artwork_url = stmt.column_text (3);
+            playlist.date_added = stmt.column_text (4);
+            playlist.position = stmt.column_int (5);
+            return_value.add (playlist);
+        }
+
+        return return_value;
+    }
+
+    public void replace_playlists (GenericArray<Objects.Playlist> playlists) {
+        if (!is_opened) {
+            return;
+        }
+
+        Sqlite.Statement stmt;
+
+        db.exec ("BEGIN TRANSACTION;", null, out errormsg);
+        db.exec ("DELETE FROM Playlists;", null, out errormsg);
+
+        sql = """
+            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position)
+            VALUES ($id, $name, $description, $artwork_url, $date_added, $position);
+        """;
+
+        db.prepare_v2 (sql, sql.length, out stmt);
+
+        foreach (var playlist in playlists) {
+            set_parameter_str (stmt, "$id", playlist.id);
+            set_parameter_str (stmt, "$name", playlist.name);
+            set_parameter_str (stmt, "$description", playlist.description);
+            set_parameter_str (stmt, "$artwork_url", playlist.artwork_url);
+            set_parameter_str (stmt, "$date_added", playlist.date_added);
+            set_parameter_int (stmt, "$position", playlist.position);
+
+            if (stmt.step () != Sqlite.DONE) {
+                warning ("Error: %d: %s", db.errcode (), db.errmsg ());
+                db.exec ("ROLLBACK;", null, out errormsg);
+                return;
+            }
+
+            stmt.reset ();
+            stmt.clear_bindings ();
+        }
+
+        db.exec ("DELETE FROM PlaylistTracks WHERE playlist_id NOT IN (SELECT id FROM Playlists);", null, out errormsg);
+        db.exec ("COMMIT;", null, out errormsg);
+        playlists_changed ();
+    }
+
+    public GenericArray<Objects.Song> get_playlist_songs (string playlist_id) {
+        var return_value = new GenericArray<Objects.Song> ();
+        if (!is_opened) {
+            return return_value;
+        }
+
+        Sqlite.Statement stmt;
+
+        sql = """
+            SELECT id, catalog_id, title, artist, album, duration_ms, track_number,
+                disc_number, artwork_url, NULL, position, release_date
+            FROM PlaylistTracks
+            WHERE playlist_id = $playlist_id
+            ORDER BY position;
+        """;
+
+        db.prepare_v2 (sql, sql.length, out stmt);
+        set_parameter_str (stmt, "$playlist_id", playlist_id);
+
+        while (stmt.step () == Sqlite.ROW) {
+            return_value.add (_fill_song (stmt));
+        }
+
+        return return_value;
+    }
+
+    public void replace_playlist_tracks (string playlist_id, GenericArray<Objects.Song> songs) {
+        if (!is_opened) {
+            return;
+        }
+
+        Sqlite.Statement delete_stmt;
+        Sqlite.Statement stmt;
+
+        db.exec ("BEGIN TRANSACTION;", null, out errormsg);
+
+        sql = "DELETE FROM PlaylistTracks WHERE playlist_id = $playlist_id;";
+        db.prepare_v2 (sql, sql.length, out delete_stmt);
+        set_parameter_str (delete_stmt, "$playlist_id", playlist_id);
+        delete_stmt.step ();
+
+        sql = """
+            INSERT INTO PlaylistTracks (playlist_id, position, id, catalog_id, title, artist, album,
+                duration_ms, track_number, disc_number, artwork_url, release_date)
+            VALUES ($playlist_id, $position, $id, $catalog_id, $title, $artist, $album,
+                $duration_ms, $track_number, $disc_number, $artwork_url, $release_date);
+        """;
+
+        db.prepare_v2 (sql, sql.length, out stmt);
+
+        foreach (var song in songs) {
+            set_parameter_str (stmt, "$playlist_id", playlist_id);
+            set_parameter_int (stmt, "$position", song.position);
+            set_parameter_str (stmt, "$id", song.id);
+            set_parameter_str (stmt, "$catalog_id", song.catalog_id);
+            set_parameter_str (stmt, "$title", song.title);
+            set_parameter_str (stmt, "$artist", song.artist);
+            set_parameter_str (stmt, "$album", song.album);
+            set_parameter_int64 (stmt, "$duration_ms", song.duration_ms);
+            set_parameter_int (stmt, "$track_number", song.track_number);
+            set_parameter_int (stmt, "$disc_number", song.disc_number);
+            set_parameter_str (stmt, "$artwork_url", song.artwork_url);
+            set_parameter_str (stmt, "$release_date", song.release_date);
+
+            if (stmt.step () != Sqlite.DONE) {
+                warning ("Error: %d: %s", db.errcode (), db.errmsg ());
+                db.exec ("ROLLBACK;", null, out errormsg);
+                return;
+            }
+
+            stmt.reset ();
+            stmt.clear_bindings ();
+        }
+
+        db.exec ("COMMIT;", null, out errormsg);
+        playlist_tracks_changed (playlist_id);
     }
 
     private int count (string query) {
@@ -362,7 +666,6 @@ public class Byte.Services.Database : Object {
         stmt.bind_int64 (par_position, val);
     }
 
-    // Parameters missing from the statement are skipped, so shared queries can bind optionally.
     private void set_parameter_str (Sqlite.Statement? stmt, string par, string? val) {
         if (val == null) {
             return;

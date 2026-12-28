@@ -22,6 +22,10 @@ public class Byte.Application : Adw.Application {
 
     protected override void startup () {
         base.startup ();
+        Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
+        set_accels_for_action ("win.search", { "<Control>f" });
+        set_accels_for_action ("win.sync", { "<Control>r" });
+        set_accels_for_action ("win.show-shortcuts", { "<Control>question" });
         Services.Database.get_default ().init_database ();
 
         mpris = new Byte.Services.Mpris (this);

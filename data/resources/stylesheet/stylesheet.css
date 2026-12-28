@@ -1,3 +1,30 @@
+/* Palette: surface #24232B, elevated #30303A, accent #C5A4F5, foreground #F4F0FA. */
+@define-color accent_bg_color #C5A4F5;
+@define-color accent_fg_color #24232B;
+@define-color accent_color #C5A4F5;
+
+@define-color window_bg_color #24232B;
+@define-color window_fg_color #F4F0FA;
+@define-color view_bg_color #24232B;
+@define-color view_fg_color #F4F0FA;
+
+@define-color headerbar_bg_color #24232B;
+@define-color headerbar_fg_color #F4F0FA;
+@define-color headerbar_backdrop_color #24232B;
+@define-color headerbar_border_color #30303A;
+
+@define-color sidebar_bg_color #24232B;
+@define-color sidebar_fg_color #F4F0FA;
+@define-color sidebar_backdrop_color #24232B;
+@define-color sidebar_border_color #30303A;
+
+@define-color card_bg_color #30303A;
+@define-color card_fg_color #F4F0FA;
+@define-color popover_bg_color #30303A;
+@define-color popover_fg_color #F4F0FA;
+@define-color dialog_bg_color #24232B;
+@define-color dialog_fg_color #F4F0FA;
+
 .artwork {
     border-radius: 6px;
     background-color: alpha(currentColor, 0.08);
@@ -76,4 +103,67 @@ button.pill.small {
 .artist-link {
     padding: 0 6px;
     min-height: 0;
+}
+
+.artwork.cover {
+    box-shadow: 0 6px 18px alpha(black, 0.3);
+}
+
+.overline {
+    font-size: 0.8em;
+    font-weight: bold;
+    letter-spacing: 0.15em;
+}
+
+/* The queue sits on the tinted sheet, so the list keeps no background of its own. */
+.queue-list {
+    background: none;
+}
+
+.queue-list > row {
+    border-radius: 8px;
+}
+
+.lyrics button.lyrics-line {
+    padding: 6px 8px;
+    font-size: 1.35em;
+    font-weight: 800;
+}
+
+.lyrics.synced button.lyrics-line {
+    opacity: 0.4;
+    transition: opacity 200ms ease-out;
+}
+
+.lyrics.synced button.lyrics-line.current {
+    opacity: 1;
+}
+
+entry.search-entry-large {
+    min-height: 38px;
+    border-radius: 10px;
+}
+
+button.chip {
+    min-height: 28px;
+    padding: 2px 14px;
+    border-radius: 9999px;
+    font-size: 0.9em;
+    background-color: alpha(currentColor, 0.08);
+}
+
+button.chip:checked {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+    font-weight: 700;
+}
+
+.top-result {
+    padding: 12px;
+    border-radius: 14px;
+}
+
+.album-carousel button.album-card {
+    padding: 4px;
+    border-radius: 10px;
 }

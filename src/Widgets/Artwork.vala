@@ -4,9 +4,16 @@
  */
 
 public class Byte.Widgets.Artwork : Adw.Bin {
-    public int size { get; construct; }
+    public int size { get; set construct; }
+    // Resolution requested from the CDN when it differs from `size`; it keeps a resizable
+    // artwork from downloading a new image for every size it takes.
+    public int load_size { get; set; default = 0; }
+    // When the parent sets `size` from its own width, a minimum equal to `size` would feed
+    // back into that width and make the window grow without end.
+    public bool shrinkable { get; set; default = false; }
 
     private Gtk.Stack stack;
+    private Gtk.Image placeholder;
     private Gtk.Picture picture;
     private string? current_url = null;
 
@@ -15,14 +22,30 @@ public class Byte.Widgets.Artwork : Adw.Bin {
     }
 
     construct {
-        width_request = size;
-        height_request = size;
+        layout_manager = new Gtk.CustomLayout (
+            null,
+            (widget, orientation, for_size, out minimum, out natural, out minimum_baseline, out natural_baseline) => {
+                var artwork = (Artwork) widget;
+                // Only the width must be free to shrink; the height is what the row is built from.
+                minimum = artwork.shrinkable && orientation == Gtk.Orientation.HORIZONTAL ? 1 : artwork.size;
+                natural = artwork.size;
+                minimum_baseline = -1;
+                natural_baseline = -1;
+            },
+            (widget, width, height, baseline) => {
+                var child_widget = widget.get_first_child ();
+                if (child_widget != null) {
+                    child_widget.allocate (width, height, baseline, null);
+                }
+            }
+        );
+
         halign = Gtk.Align.CENTER;
         valign = Gtk.Align.CENTER;
         overflow = Gtk.Overflow.HIDDEN;
         add_css_class ("artwork");
 
-        var placeholder = new Gtk.Image.from_icon_name ("audio-x-generic-symbolic") {
+        placeholder = new Gtk.Image.from_icon_name ("audio-x-generic-symbolic") {
             pixel_size = size / 2
         };
         placeholder.add_css_class ("dim-label");
@@ -37,17 +60,13 @@ public class Byte.Widgets.Artwork : Adw.Bin {
         stack.add_named (picture, "picture");
 
         child = stack;
+
+        notify["size"].connect (() => {
+            placeholder.pixel_size = size / 2;
+            queue_resize ();
+        });
     }
 
-    // Uploaded covers have a plain URL instead of a {w}x{h} template, so the full-size image
-    // arrives and Gtk.Picture would request its natural size. The widget always asks for `size`.
-    public override void measure (Gtk.Orientation orientation, int for_size, out int minimum, out int natural,
-                                  out int minimum_baseline, out int natural_baseline) {
-        minimum = size;
-        natural = size;
-        minimum_baseline = -1;
-        natural_baseline = -1;
-    }
 
     public void load (string? url_template) {
         current_url = url_template;
@@ -58,9 +77,8 @@ public class Byte.Widgets.Artwork : Adw.Bin {
         }
 
         var cache = Services.ArtworkCache.get_default ();
-        int pixels = size * scale_factor;
+        int pixels = (load_size > 0 ? load_size : size) * scale_factor;
 
-        // Rows are recycled while scrolling; a cached texture avoids a placeholder flash.
         var cached = cache.lookup (url_template, pixels);
         if (cached != null) {
             show_texture (cached);

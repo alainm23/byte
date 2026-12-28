@@ -4,7 +4,6 @@
  */
 
 public class Byte.Services.Notifications : Object {
-    // A fixed id makes each notification replace the previous one instead of piling up.
     private const string NOTIFICATION_ID = "now-playing";
     private const int ARTWORK_SIZE = 128;
 
@@ -20,7 +19,6 @@ public class Byte.Services.Notifications : Object {
     }
 
     private void on_track_changed () {
-        // The player is already on screen, so a notification would only repeat it.
         var window = ((Gtk.Application) application).active_window;
         if (window != null && window.is_active) {
             return;

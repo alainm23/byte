@@ -25,7 +25,6 @@ public class Byte.Services.HomeFeed : Object {
         return _instance;
     }
 
-    // The shelves are short lists, so the raw answer is cached as JSON instead of in SQLite.
     construct {
         string cache_dir = Path.build_filename (Environment.get_user_cache_dir (), Byte.Config.APPLICATION_ID);
         DirUtils.create_with_parents (cache_dir, 0700);
@@ -87,7 +86,6 @@ public class Byte.Services.HomeFeed : Object {
         return items;
     }
 
-    // Recommendations are groups whose albums and playlists are under relationships.contents.
     private static GenericArray<Json.Object> expand (Json.Object resource) {
         var resources = new GenericArray<Json.Object> ();
 

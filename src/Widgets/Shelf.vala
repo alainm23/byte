@@ -8,11 +8,14 @@ public class Byte.Widgets.Shelf : Gtk.Box {
 
     public string title { get; construct; }
 
+    public bool external_see_all { get; set; default = false; }
+    public bool collapsed { get; set; default = true; }
+
     public signal void row_activated (int index);
+    public signal void see_all ();
 
     private Gtk.ListBox list_box;
     private Gtk.Button expand_button;
-    private bool expanded = false;
 
     public Shelf (string title) {
         Object (title: title);
@@ -38,11 +41,19 @@ public class Byte.Widgets.Shelf : Gtk.Box {
         expand_button.add_css_class ("caption-heading");
         expand_button.add_css_class ("accent");
         expand_button.clicked.connect (() => {
-            expanded = !expanded;
-            update_rows ();
+            if (external_see_all) {
+                see_all ();
+            } else {
+                collapsed = !collapsed;
+            }
         });
 
-        var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        notify["collapsed"].connect (update_rows);
+        notify["external-see-all"].connect (update_rows);
+
+        var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
+            margin_top = 6
+        };
         header.append (title_label);
         header.append (expand_button);
 
@@ -64,7 +75,7 @@ public class Byte.Widgets.Shelf : Gtk.Box {
             list_box.append (row);
         }
 
-        expanded = false;
+        collapsed = true;
         visible = rows.length > 0;
         update_rows ();
     }
@@ -72,11 +83,16 @@ public class Byte.Widgets.Shelf : Gtk.Box {
     private void update_rows () {
         int index = 0;
         for (var row = list_box.get_first_child (); row != null; row = row.get_next_sibling ()) {
-            row.visible = expanded || index < COLLAPSED_ROWS;
+            row.visible = !collapsed || index < COLLAPSED_ROWS;
             index++;
         }
 
-        expand_button.visible = index > COLLAPSED_ROWS;
-        expand_button.label = expanded ? _("Show Less") : _("Show All");
+        if (external_see_all) {
+            expand_button.visible = collapsed && index > COLLAPSED_ROWS;
+            expand_button.label = _("See All");
+        } else {
+            expand_button.visible = index > COLLAPSED_ROWS;
+            expand_button.label = collapsed ? _("Show All") : _("Show Less");
+        }
     }
 }

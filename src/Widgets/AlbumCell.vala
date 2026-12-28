@@ -4,36 +4,41 @@
  */
 
 public class Byte.Widgets.AlbumCell : Gtk.Box {
-    public const int ARTWORK_SIZE = 148;
+    private const int LOAD_SIZE = 256;
+
+    public int size { get; construct; default = 148; }
 
     private Artwork artwork;
     private Gtk.Label title_label;
     private Gtk.Label artist_label;
 
+    public AlbumCell (int size = 148) {
+        Object (size: size);
+    }
+
     construct {
         orientation = Gtk.Orientation.VERTICAL;
         spacing = 2;
-        halign = Gtk.Align.CENTER;
+        halign = Gtk.Align.START;
         add_css_class ("album-cell");
 
-        artwork = new Artwork (ARTWORK_SIZE) {
+        artwork = new Artwork (size) {
+            load_size = LOAD_SIZE,
+            shrinkable = true,
             margin_bottom = 4
         };
 
-        // max_width_chars = 1 with a width request keeps long titles from widening the cell.
         title_label = new Gtk.Label (null) {
             xalign = 0,
             ellipsize = Pango.EllipsizeMode.END,
-            max_width_chars = 1,
-            width_request = ARTWORK_SIZE
+            max_width_chars = 1
         };
         title_label.add_css_class ("caption-heading");
 
         artist_label = new Gtk.Label (null) {
             xalign = 0,
             ellipsize = Pango.EllipsizeMode.END,
-            max_width_chars = 1,
-            width_request = ARTWORK_SIZE
+            max_width_chars = 1
         };
         artist_label.add_css_class ("dimmed");
         artist_label.add_css_class ("caption");
@@ -43,9 +48,17 @@ public class Byte.Widgets.AlbumCell : Gtk.Box {
         append (artist_label);
     }
 
+    public void set_artwork_size (int artwork_size) {
+        artwork.size = artwork_size;
+    }
+
     public void bind (Objects.Album album) {
-        artwork.load (album.artwork_url);
-        title_label.label = album.title;
-        artist_label.label = album.artist;
+        set_content (album.title, album.artist, album.artwork_url);
+    }
+
+    public void set_content (string title, string subtitle, string? artwork_url) {
+        artwork.load (artwork_url);
+        title_label.label = title;
+        artist_label.label = subtitle;
     }
 }

@@ -3,13 +3,13 @@
  * SPDX-FileCopyrightText: 2026 Alain M. <https://github.com/alainm23>
  */
 
-public class Byte.ArtistsView : Adw.Bin {
+public class Byte.ArtistsView : Adw.NavigationPage {
     private GLib.ListStore store;
     private Gtk.SortListModel sort_model;
     private Gtk.CustomSorter sorter;
     private Gtk.CustomFilter filter;
     private Gtk.ListView list_view;
-    private Gtk.SearchEntry filter_entry;
+    private Widgets.CollectionBar bar;
     private Gtk.MenuButton sort_button;
     private Gtk.Stack stack;
     private Gtk.Stack results_stack;
@@ -18,6 +18,7 @@ public class Byte.ArtistsView : Adw.Bin {
     private bool descending = false;
 
     construct {
+        title = _("Artists");
         store = new GLib.ListStore (typeof (Objects.Artist));
         filter = new Gtk.CustomFilter ((item) => matches ((Objects.Artist) item));
         sorter = new Gtk.CustomSorter ((a, b) => compare ((Objects.Artist) a, (Objects.Artist) b));
@@ -58,12 +59,9 @@ public class Byte.ArtistsView : Adw.Bin {
         results_stack.add_named (scrolled_window, "results");
         results_stack.add_named (no_results_page, "no-results");
 
-        filter_entry = new Gtk.SearchEntry () {
-            placeholder_text = _("Filter artists"),
-            hexpand = true
-        };
-        filter_entry.search_changed.connect (update_filter);
-        filter_entry.stop_search.connect (() => filter_entry.text = "");
+        bar = new Widgets.CollectionBar ();
+        bar.entry.placeholder_text = _("Filter artists");
+        bar.entry.search_changed.connect (update_filter);
 
         sort_button = new Gtk.MenuButton () {
             icon_name = "view-sort-ascending-symbolic",
@@ -71,17 +69,8 @@ public class Byte.ArtistsView : Adw.Bin {
             menu_model = build_sort_menu ()
         };
 
-        var filter_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
-            margin_start = 12,
-            margin_end = 12,
-            margin_top = 6,
-            margin_bottom = 6
-        };
-        filter_row.append (filter_entry);
-        filter_row.append (sort_button);
-
         var list_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        list_box.append (filter_row);
+        list_box.append (bar);
         list_box.append (results_stack);
 
         var empty_page = new Adw.StatusPage () {
@@ -95,7 +84,17 @@ public class Byte.ArtistsView : Adw.Bin {
         stack.add_named (empty_page, "empty");
         stack.add_named (list_box, "list");
 
-        child = stack;
+        var header_bar = new Adw.HeaderBar () {
+            title_widget = new Widgets.HeaderTitle (title)
+        };
+        header_bar.pack_end (sort_button);
+
+        var toolbar_view = new Adw.ToolbarView () {
+            content = stack
+        };
+        toolbar_view.add_top_bar (header_bar);
+
+        child = toolbar_view;
 
         var actions = new SimpleActionGroup ();
         actions.add_action (Byte.Application.settings.create_action ("artists-sort-by"));
@@ -104,6 +103,7 @@ public class Byte.ArtistsView : Adw.Bin {
 
         sort_model.items_changed.connect (() => {
             results_stack.visible_child_name = sort_model.get_n_items () > 0 ? "results" : "no-results";
+            update_count ();
         });
 
         Byte.Application.settings.changed["artists-sort-by"].connect (update_sort);
@@ -140,6 +140,17 @@ public class Byte.ArtistsView : Adw.Bin {
 
         store.splice (0, store.get_n_items (), items);
         stack.visible_child_name = artists.length > 0 ? "list" : "empty";
+        update_count ();
+    }
+
+    private void update_count () {
+        uint total = store.get_n_items ();
+        uint shown = sort_model.get_n_items ();
+
+        string text = query_words.length > 0
+            ? _("%u of %u artists").printf (shown, total)
+            : ngettext ("%u artist", "%u artists", (ulong) total).printf (total);
+        bar.count_text = text.up ();
     }
 
     private void update_sort () {
@@ -151,29 +162,16 @@ public class Byte.ArtistsView : Adw.Bin {
     }
 
     private void update_filter () {
-        string[] words = {};
-        foreach (unowned string word in Objects.Song.normalize (filter_entry.text).split (" ")) {
-            if (word != "") {
-                words += word;
-            }
-        }
-
-        query_words = words;
+        query_words = TextSearch.split_words (bar.entry.text);
         filter.changed (Gtk.FilterChange.DIFFERENT);
+        update_count ();
         scroll_to_top ();
     }
 
     private bool matches (Objects.Artist artist) {
-        foreach (unowned string word in query_words) {
-            if (!artist.search_key.contains (word)) {
-                return false;
-            }
-        }
-
-        return true;
+        return TextSearch.matches (artist.search_key, query_words);
     }
 
-    // Ties fall back to the name, always ascending.
     private int compare (Objects.Artist a, Objects.Artist b) {
         int result = by_songs ? a.song_count - b.song_count : compare_text (a.name, b.name);
         if (result != 0) {

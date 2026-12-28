@@ -60,7 +60,6 @@ public class Byte.Services.MprisRoot : Object {
     }
 
     public void quit () throws DBusError, IOError {
-        // Closing the window shuts Chrome down gracefully; quitting directly would lose the session.
         var window = application.active_window;
         if (window != null) {
             window.close ();
@@ -186,7 +185,6 @@ public class Byte.Services.MprisPlayer : Object {
 
     [DBus (name = "SetPosition")]
     public void set_track_position (ObjectPath track_id, int64 position) throws DBusError, IOError {
-        // The spec requires ignoring requests for a track that is no longer playing.
         if (player.has_track && (string) track_id == track_path ()) {
             player.seek (position / 1000000.0);
         }
@@ -221,7 +219,6 @@ public class Byte.Services.MprisPlayer : Object {
         }
     }
 
-    // Several properties change together when a track starts; they are sent in one signal.
     private void queue (string name) {
         pending[name] = true;
         if (flush_id == 0) {

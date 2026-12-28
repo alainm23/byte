@@ -4,19 +4,26 @@
  */
 
 public class Byte.Widgets.SongRow : Gtk.Box {
-    // Album track lists show the track number instead of the artwork and the artist.
+    private delegate void ActionCallback ();
+
     public bool numbered { get; construct; default = false; }
+    public bool go_to_artist { get; set; default = true; }
+    public bool go_to_album { get; set; default = true; }
 
     private Gtk.Label title_label;
     private Gtk.Label subtitle_label;
     private Gtk.Label duration_label;
+    private Gtk.Stack trailing;
+    private Gtk.Image favorite_icon;
     private Artwork? artwork = null;
     private Gtk.Label? number_label = null;
     private Gtk.Overlay leading_overlay;
     private Gtk.Box? indicator = null;
+    private Gtk.PopoverMenu? menu_popover = null;
     private Services.Player player;
     private Objects.Song? song = null;
     private ulong[] player_handlers = {};
+    private ulong favorites_handler = 0;
 
     public SongRow (bool numbered = false) {
         Object (numbered: numbered);
@@ -67,11 +74,21 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         subtitle_label.add_css_class ("dimmed");
         subtitle_label.add_css_class ("caption");
 
+        favorite_icon = new Gtk.Image.from_icon_name ("starred-symbolic") {
+            pixel_size = 12,
+            visible = false
+        };
+        favorite_icon.add_css_class ("accent");
+
+        var title_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        title_box.append (title_label);
+        title_box.append (favorite_icon);
+
         var labels_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) {
             hexpand = true,
             valign = Gtk.Align.CENTER
         };
-        labels_box.append (title_label);
+        labels_box.append (title_box);
         labels_box.append (subtitle_label);
 
         duration_label = new Gtk.Label (null) {
@@ -81,13 +98,47 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         duration_label.add_css_class ("caption");
         duration_label.add_css_class ("numeric");
 
+        var more_button = new Gtk.Button.from_icon_name ("view-more-symbolic") {
+            tooltip_text = _("More"),
+            valign = Gtk.Align.CENTER
+        };
+        more_button.add_css_class ("flat");
+        more_button.add_css_class ("circular");
+        more_button.clicked.connect (() => show_menu (get_width () - 24, get_height () / 2.0));
+
+        trailing = new Gtk.Stack () {
+            valign = Gtk.Align.CENTER
+        };
+        trailing.add_named (duration_label, "duration");
+        trailing.add_named (more_button, "more");
+
         append (leading_overlay);
         append (labels_box);
-        append (duration_label);
+        append (trailing);
+
+        var motion = new Gtk.EventControllerMotion ();
+        motion.enter.connect (() => trailing.visible_child_name = "more");
+        motion.leave.connect (() => trailing.visible_child_name = "duration");
+        add_controller (motion);
+
+        var secondary_click = new Gtk.GestureClick () {
+            button = Gdk.BUTTON_SECONDARY
+        };
+        secondary_click.pressed.connect ((n_press, x, y) => show_menu (x, y));
+        add_controller (secondary_click);
+
+        var long_press = new Gtk.GestureLongPress () {
+            touch_only = true
+        };
+        long_press.pressed.connect ((x, y) => show_menu (x, y));
+        add_controller (long_press);
+
+        add_song_actions ();
 
         player_handlers += player.notify["current-id"].connect (update_playing);
         player_handlers += player.notify["has-track"].connect (update_playing);
         player_handlers += player.notify["playing"].connect (update_playing);
+        favorites_handler = Services.Database.get_default ().favorites_changed.connect (update_favorite);
     }
 
     public void bind (Objects.Song song) {
@@ -104,7 +155,122 @@ public class Byte.Widgets.SongRow : Gtk.Box {
             number_label.label = song.track_number > 0 ? song.track_number.to_string () : "";
         }
 
+        update_favorite ();
         update_playing ();
+    }
+
+    private void add_song_actions () {
+        var actions = new SimpleActionGroup ();
+
+        add_song_action (actions, "play", () => player.play_song (song));
+        add_song_action (actions, "play-next", () => player.play_next (song));
+        add_song_action (actions, "add-to-queue", () => player.add_to_queue (song));
+        add_song_action (actions, "toggle-favorite", () => player.set_song_favorite (song, !is_favorite ()));
+        add_song_action (actions, "add-to-library", () => player.add_to_library (song));
+        add_song_action (actions, "remove-from-library", confirm_remove);
+        add_song_action (actions, "go-artist", () => {
+            activate_action_variant ("win.show-artist", new Variant.string (song.artist));
+        });
+        add_song_action (actions, "go-album", () => {
+            activate_action_variant ("win.show-album", new Variant ("(ss)", song.artist ?? "", song.album));
+        });
+
+        insert_action_group ("song", actions);
+    }
+
+    private void add_song_action (SimpleActionGroup actions, string name, owned ActionCallback callback) {
+        var action = new SimpleAction (name, null);
+        action.activate.connect (() => {
+            if (song != null) {
+                callback ();
+            }
+        });
+        actions.add_action (action);
+    }
+
+    private GLib.Menu build_menu () {
+        var play_section = new GLib.Menu ();
+        play_section.append (_("Play"), "song.play");
+        play_section.append (_("Play Next"), "song.play-next");
+        play_section.append (_("Add to Queue"), "song.add-to-queue");
+
+        var library_section = new GLib.Menu ();
+        if (!Services.Database.get_default ().in_library (song)) {
+            library_section.append (_("Add to Library"), "song.add-to-library");
+        }
+        library_section.append (is_favorite () ? _("Remove from Favorites") : _("Favorite"), "song.toggle-favorite");
+
+        var go_section = new GLib.Menu ();
+        if (go_to_artist && song.artist != null && song.artist != "") {
+            go_section.append (_("Go to Artist"), "song.go-artist");
+        }
+        if (go_to_album && song.artist != null && song.album != null && song.album != "") {
+            go_section.append (_("Go to Album"), "song.go-album");
+        }
+
+        var menu = new GLib.Menu ();
+        menu.append_section (null, play_section);
+        menu.append_section (null, library_section);
+        if (go_section.get_n_items () > 0) {
+            menu.append_section (null, go_section);
+        }
+
+        if (song.id.has_prefix ("i.")) {
+            var remove_section = new GLib.Menu ();
+            remove_section.append (_("Remove from Library"), "song.remove-from-library");
+            menu.append_section (null, remove_section);
+        }
+
+        return menu;
+    }
+
+    private void confirm_remove () {
+        var target = song;
+
+        var dialog = new Adw.AlertDialog (
+            _("Remove from Library?"),
+            _("“%s” will be removed from your Apple Music library and from your playlists, on all your devices.")
+                .printf (target.title)
+        );
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("remove", _("Remove"));
+        dialog.set_response_appearance ("remove", Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.default_response = "cancel";
+        dialog.close_response = "cancel";
+
+        dialog.response.connect ((response) => {
+            if (response == "remove") {
+                player.remove_from_library (target);
+            }
+        });
+
+        dialog.present (this);
+    }
+
+    private void show_menu (double x, double y) {
+        if (song == null) {
+            return;
+        }
+
+        if (menu_popover == null) {
+            menu_popover = new Gtk.PopoverMenu.from_model (null) {
+                has_arrow = false,
+                halign = Gtk.Align.START
+            };
+            menu_popover.set_parent (this);
+        }
+
+        menu_popover.menu_model = build_menu ();
+        menu_popover.set_pointing_to (Gdk.Rectangle () { x = (int) x, y = (int) y, width = 1, height = 1 });
+        menu_popover.popup ();
+    }
+
+    private bool is_favorite () {
+        return song != null && Services.Database.get_default ().is_favorite (song);
+    }
+
+    private void update_favorite () {
+        favorite_icon.visible = is_favorite ();
     }
 
     private void update_playing () {
@@ -167,6 +333,16 @@ public class Byte.Widgets.SongRow : Gtk.Box {
             player.disconnect (handler);
         }
         player_handlers = {};
+
+        if (favorites_handler != 0) {
+            Services.Database.get_default ().disconnect (favorites_handler);
+            favorites_handler = 0;
+        }
+
+        if (menu_popover != null) {
+            menu_popover.unparent ();
+            menu_popover = null;
+        }
 
         base.dispose ();
     }

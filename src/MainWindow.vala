@@ -7,12 +7,15 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     private Byte.Engine engine;
     private Adw.ToastOverlay toast_overlay;
     private Adw.BottomSheet bottom_sheet;
-    private Byte.SessionView session_view;
-    private Adw.WindowTitle window_title;
-    private Adw.OverlaySplitView split_view;
-    private Gtk.Stack content_stack;
+    private Adw.BottomSheet player_sheet;
+    private Byte.Widgets.HeaderTitle header_title;
+    private Adw.ViewStack view_stack;
     private Adw.NavigationView navigation_view;
     private Adw.NavigationPage root_page;
+    private Byte.SearchView search_view;
+    private Byte.SongsView songs_page;
+    private Byte.AlbumsView albums_page;
+    private Byte.ArtistsView artists_page;
     private bool closing = false;
 
     public MainWindow (Byte.Application application) {
@@ -34,56 +37,47 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         }
         Byte.Application.settings.bind ("window-maximized", this, "maximized", SettingsBindFlags.SET);
 
-        var menu_button = new Gtk.ToggleButton () {
-            icon_name = "open-menu-symbolic",
-            tooltip_text = _("Main Menu")
-        };
+        songs_page = new Byte.SongsView ();
+        albums_page = new Byte.AlbumsView ();
+        artists_page = new Byte.ArtistsView ();
+        search_view = new Byte.SearchView ();
 
-        var search_button = new Gtk.Button.from_icon_name ("system-search-symbolic") {
-            tooltip_text = _("Search")
-        };
+        view_stack = new Adw.ViewStack ();
+        view_stack.add_titled_with_icon (new Byte.HomeView (), "home", _("Home"), "go-home-symbolic");
+        view_stack.add_titled_with_icon (new Byte.LibraryView (), "library", _("Library"), "audio-x-generic-symbolic");
+        view_stack.add_titled_with_icon (new Byte.PlaylistsView (), "playlists", _("Playlists"),
+            "view-list-bullet-symbolic");
+        view_stack.add_titled_with_icon (search_view, "search", _("Search"), "system-search-symbolic");
 
-        window_title = new Adw.WindowTitle (_("Songs"), "");
+        header_title = new Byte.Widgets.HeaderTitle ();
 
         var header_bar = new Adw.HeaderBar () {
-            title_widget = window_title
+            title_widget = header_title
         };
-        header_bar.pack_start (menu_button);
-        header_bar.pack_end (search_button);
+        header_bar.pack_start (new Byte.Widgets.AccountButton ());
 
-        var player = Services.Player.get_default ();
-
-        var songs_view = new Byte.SongsView ();
-        songs_view.song_activated.connect ((songs, position) => {
-            player.play_from (songs, position);
-        });
-        songs_view.play_requested.connect ((songs, shuffled) => {
-            player.play_all (songs, shuffled);
-        });
-
-        var toolbar_view = new Adw.ToolbarView ();
-        toolbar_view.add_top_bar (header_bar);
-        content_stack = new Gtk.Stack () {
-            transition_type = Gtk.StackTransitionType.CROSSFADE
+        var root_toolbar = new Adw.ToolbarView () {
+            content = view_stack
         };
-        content_stack.add_named (songs_view, "songs");
-        content_stack.add_named (new Byte.HomeView (), "home");
-        toolbar_view.content = content_stack;
+        root_toolbar.add_top_bar (header_bar);
 
-        // Detail pages bring their own header; the sections share the one above.
-        root_page = new Adw.NavigationPage (toolbar_view, _("Byte"));
+        root_page = new Adw.NavigationPage (root_toolbar, _("Byte"));
         navigation_view = new Adw.NavigationView ();
         navigation_view.add (root_page);
 
-        content_stack.add_named (new Byte.ArtistsView (), "artists");
-        content_stack.add_named (new Byte.AlbumsView (), "albums");
+        var player = Services.Player.get_default ();
+        var now_playing = new Byte.NowPlayingView ();
 
-        // Clicking or dragging up the bottom bar opens the now playing sheet.
-        var player_sheet = new Adw.BottomSheet () {
+        player_sheet = new Adw.BottomSheet () {
             content = navigation_view,
             bottom_bar = new Byte.Widgets.PlayerBar (),
-            sheet = new Byte.NowPlayingView ()
+            sheet = now_playing
         };
+        player_sheet.notify["open"].connect (() => {
+            if (!player_sheet.open) {
+                now_playing.show_artwork ();
+            }
+        });
         player.bind_property ("has-track", player_sheet, "reveal-bottom-bar", BindingFlags.SYNC_CREATE);
         player.bind_property ("has-track", player_sheet, "can-open", BindingFlags.SYNC_CREATE);
         player.notify["has-track"].connect (() => {
@@ -92,29 +86,31 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             }
         });
 
-        var sidebar = new Byte.Widgets.Sidebar ();
+        var switcher_bar = new Adw.ViewSwitcherBar () {
+            stack = view_stack,
+            reveal = true
+        };
 
-        split_view = new Adw.OverlaySplitView () {
-            sidebar = sidebar,
+        var main_toolbar = new Adw.ToolbarView () {
             content = player_sheet
         };
-        split_view.bind_property ("show-sidebar", menu_button, "active",
-            BindingFlags.SYNC_CREATE | BindingFlags.BIDIRECTIONAL);
+        main_toolbar.add_bottom_bar (switcher_bar);
 
-        var breakpoint = new Adw.Breakpoint (Adw.BreakpointCondition.parse ("max-width: 600sp"));
-        breakpoint.add_setter (split_view, "collapsed", true);
-        breakpoint.add_setter (split_view, "show-sidebar", false);
-        add_breakpoint (breakpoint);
+        var view_switcher = find_child (switcher_bar, typeof (Adw.ViewSwitcher));
+        if (view_switcher != null) {
+            view_switcher.margin_start = 0;
+            view_switcher.margin_end = 0;
+            view_switcher.margin_bottom = 6;
+            view_switcher.margin_top = 3;
+        }
+        player_sheet.bind_property ("open", main_toolbar, "reveal-bottom-bars",
+            BindingFlags.SYNC_CREATE | BindingFlags.INVERT_BOOLEAN);
 
-        sidebar.section_activated.connect ((name, title) => {
-            show_section (name, title);
-            if (split_view.collapsed) {
-                split_view.show_sidebar = false;
-            }
-        });
+        view_stack.notify["visible-child-name"].connect (on_tab_changed);
+        on_tab_changed ();
 
         toast_overlay = new Adw.ToastOverlay () {
-            child = split_view
+            child = main_toolbar
         };
 
         add_account_actions ();
@@ -129,19 +125,10 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         content = bottom_sheet;
 
         player.error.connect (show_toast);
-
-        session_view = new Byte.SessionView ();
+        player.info.connect (show_toast);
 
         engine.notify["state"].connect (on_engine_state_changed);
 
-        var library_sync = Services.LibrarySync.get_default ();
-        library_sync.notify["syncing"].connect (update_subtitle);
-        library_sync.notify["loaded"].connect (update_subtitle);
-        library_sync.notify["failed"].connect (update_subtitle);
-        Services.Database.get_default ().songs_changed.connect (update_subtitle);
-        update_subtitle ();
-
-        // A graceful Chrome shutdown is needed for the session to be saved.
         close_request.connect (() => {
             if (closing) {
                 return false;
@@ -160,7 +147,6 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
 
     public void start () {
         if (Byte.Application.settings.get_boolean ("onboarding-completed")) {
-            show_session_sheet ();
             engine.start.begin ();
             return;
         }
@@ -181,56 +167,43 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         bottom_sheet.open = true;
     }
 
-    private void finish_onboarding () {
-        Byte.Application.settings.set_boolean ("onboarding-completed", true);
-        show_session_sheet ();
+    private void on_tab_changed () {
+        header_title.title = view_stack.get_page (view_stack.visible_child).title;
+        navigation_view.pop_to_page (root_page);
+
+        if (view_stack.visible_child_name == "search") {
+            search_view.focus_entry ();
+        }
     }
 
-    private void show_session_sheet () {
-        session_view.update (engine.state);
-        bottom_sheet.sheet = session_view;
-        bottom_sheet.open = true;
+    private void finish_onboarding () {
+        Byte.Application.settings.set_boolean ("onboarding-completed", true);
+        bottom_sheet.open = false;
     }
 
     private void on_engine_state_changed () {
         switch (engine.state) {
-            case Byte.EngineState.STARTING:
-            case Byte.EngineState.SIGNING_IN:
-                if (bottom_sheet.sheet == session_view) {
-                    session_view.update (engine.state);
-                }
-                break;
             case Byte.EngineState.ERROR:
-                close_session_sheet ();
                 show_toast (engine.error_message ?? _("Something went wrong"));
                 break;
             case Byte.EngineState.READY:
-                close_session_sheet ();
                 Services.LibrarySync.get_default ().sync.begin ();
                 Services.HomeFeed.get_default ().refresh.begin ();
                 break;
             default:
-                close_session_sheet ();
                 break;
         }
     }
 
-    private void show_section (string name, string title) {
-        // Sections without a page yet share a placeholder until they are built.
-        if (content_stack.get_child_by_name (name) == null) {
-            var placeholder = new Adw.StatusPage () {
-                icon_name = "applications-engineering-symbolic",
-                title = _("Coming Soon"),
-                description = _("This section is not available yet.")
-            };
-            placeholder.add_css_class ("compact");
-            content_stack.add_named (placeholder, name);
-        }
+    private void show_shortcuts () {
+        var section = new Adw.ShortcutsSection (_("General"));
+        section.add (new Adw.ShortcutsItem (_("Search"), "<Control>f"));
+        section.add (new Adw.ShortcutsItem (_("Sync Library"), "<Control>r"));
+        section.add (new Adw.ShortcutsItem (_("Keyboard Shortcuts"), "<Control>question"));
 
-        navigation_view.pop_to_page (root_page);
-        content_stack.visible_child_name = name;
-        window_title.title = title;
-        update_subtitle ();
+        var dialog = new Adw.ShortcutsDialog ();
+        dialog.add (section);
+        dialog.present (this);
     }
 
     private void show_about () {
@@ -247,12 +220,33 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         dialog.present (this);
     }
 
-    // Detail pages are opened through actions so any row can do it without a reference to the window.
     private void add_navigation_actions () {
+        var show_library_action = new SimpleAction ("show-library", VariantType.STRING);
+        show_library_action.activate.connect ((parameter) => {
+            Adw.NavigationPage page;
+            switch (parameter.get_string ()) {
+                case "albums":
+                    page = albums_page;
+                    break;
+                case "artists":
+                    page = artists_page;
+                    break;
+                default:
+                    page = songs_page;
+                    break;
+            }
+
+            if (page.get_parent () == null) {
+                navigation_view.push (page);
+            }
+        });
+        add_action (show_library_action);
+
         var show_artist_action = new SimpleAction ("show-artist", VariantType.STRING);
         show_artist_action.activate.connect ((parameter) => {
             var artist = Services.Database.get_default ().get_artist (parameter.get_string ());
             if (artist != null) {
+                player_sheet.open = false;
                 navigation_view.push (new Byte.ArtistPage (artist));
             }
         });
@@ -265,10 +259,81 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
 
             var album = Services.Database.get_default ().get_album (artist_name, album_title);
             if (album != null) {
+                player_sheet.open = false;
                 navigation_view.push (new Byte.AlbumPage (album));
             }
         });
         add_action (show_album_action);
+
+        var show_remote_artist_action = new SimpleAction ("show-remote-artist", new VariantType ("(sss)"));
+        show_remote_artist_action.activate.connect ((parameter) => {
+            string id, name, artwork_url;
+            parameter.get ("(sss)", out id, out name, out artwork_url);
+
+            var artist = new Objects.Artist () {
+                name = name,
+                remote_id = id,
+                artwork_url = artwork_url != "" ? artwork_url : null
+            };
+
+            player_sheet.open = false;
+            navigation_view.push (new Byte.ArtistPage (artist));
+        });
+        add_action (show_remote_artist_action);
+
+        var show_remote_album_action = new SimpleAction ("show-remote-album", new VariantType ("(ssss)"));
+        show_remote_album_action.activate.connect ((parameter) => {
+            string id, title, artist, artwork_url;
+            parameter.get ("(ssss)", out id, out title, out artist, out artwork_url);
+
+            var album = new Objects.Album () {
+                title = title,
+                artist = artist,
+                artwork_url = artwork_url != "" ? artwork_url : null
+            };
+
+            player_sheet.open = false;
+            navigation_view.push (new Byte.AlbumPage.remote (album, id));
+        });
+        add_action (show_remote_album_action);
+
+        var show_playlist_action = new SimpleAction ("show-playlist", VariantType.STRING);
+        show_playlist_action.activate.connect ((parameter) => {
+            var playlist = Services.Database.get_default ().get_playlist (parameter.get_string ());
+            if (playlist != null) {
+                navigation_view.push (new Byte.PlaylistView (playlist));
+            }
+        });
+        add_action (show_playlist_action);
+
+        var show_remote_playlist_action = new SimpleAction ("show-remote-playlist", new VariantType ("(sss)"));
+        show_remote_playlist_action.activate.connect ((parameter) => {
+            string id, name, artwork_url;
+            parameter.get ("(sss)", out id, out name, out artwork_url);
+
+            var playlist = Services.Database.get_default ().get_playlist (id);
+            player_sheet.open = false;
+
+            if (playlist != null) {
+                navigation_view.push (new Byte.PlaylistView (playlist));
+                return;
+            }
+
+            playlist = new Objects.Playlist () {
+                id = id,
+                name = name,
+                artwork_url = artwork_url != "" ? artwork_url : null
+            };
+            navigation_view.push (new Byte.PlaylistView.remote (playlist));
+        });
+        add_action (show_remote_playlist_action);
+
+        var search_action = new SimpleAction ("search", null);
+        search_action.activate.connect (() => {
+            view_stack.visible_child_name = "search";
+            search_view.focus_entry ();
+        });
+        add_action (search_action);
     }
 
     private void add_account_actions () {
@@ -276,10 +341,20 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
         about_action.activate.connect (show_about);
         add_action (about_action);
 
+        var sync_action = new SimpleAction ("sync", null);
+        sync_action.activate.connect (() => {
+            if (engine.state == Byte.EngineState.READY) {
+                Services.LibrarySync.get_default ().sync.begin ();
+            }
+        });
+        add_action (sync_action);
+
+        var shortcuts_action = new SimpleAction ("show-shortcuts", null);
+        shortcuts_action.activate.connect (show_shortcuts);
+        add_action (shortcuts_action);
+
         var sign_in_action = new SimpleAction ("sign-in", null);
         sign_in_action.activate.connect (() => {
-            split_view.show_sidebar = !split_view.collapsed;
-            show_session_sheet ();
             engine.sign_in.begin ();
         });
         add_action (sign_in_action);
@@ -305,9 +380,8 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
                 return;
             }
 
-            split_view.show_sidebar = !split_view.collapsed;
-            show_session_sheet ();
             Services.Database.get_default ().replace_songs (new GenericArray<Objects.Song> ());
+            Services.Database.get_default ().replace_playlists (new GenericArray<Objects.Playlist> ());
             engine.sign_out.begin ();
         });
 
@@ -315,55 +389,23 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_toast (string message) {
-        // Error messages are plain text and may contain characters that break markup.
         toast_overlay.add_toast (new Adw.Toast (message) {
             use_markup = false
         });
     }
 
-    private void update_subtitle () {
-        string section = content_stack.visible_child_name;
-        if (section != "songs" && section != "artists" && section != "albums") {
-            window_title.subtitle = "";
-            return;
-        }
-
-        var library_sync = Services.LibrarySync.get_default ();
-
-        if (library_sync.syncing) {
-            if (library_sync.total > 0) {
-                window_title.subtitle = _("Syncing… %d of %d").printf (library_sync.loaded, library_sync.total);
-            } else {
-                window_title.subtitle = _("Syncing…");
+    private static Gtk.Widget? find_child (Gtk.Widget parent, Type type) {
+        for (var child = parent.get_first_child (); child != null; child = child.get_next_sibling ()) {
+            if (child.get_type ().is_a (type)) {
+                return child;
             }
-            return;
+
+            var found = find_child (child, type);
+            if (found != null) {
+                return found;
+            }
         }
 
-        if (library_sync.failed) {
-            window_title.subtitle = _("Sync failed");
-            return;
-        }
-
-        var database = Services.Database.get_default ();
-        if (section == "albums") {
-            int albums = database.get_albums_count ();
-            window_title.subtitle = albums > 0 ? ngettext ("%d album", "%d albums", albums).printf (albums) : "";
-            return;
-        }
-
-        if (section == "artists") {
-            int artists = database.get_artists_count ();
-            window_title.subtitle = artists > 0 ? ngettext ("%d artist", "%d artists", artists).printf (artists) : "";
-            return;
-        }
-
-        int count = database.get_songs_count ();
-        window_title.subtitle = count > 0 ? ngettext ("%d song", "%d songs", count).printf (count) : "";
-    }
-
-    private void close_session_sheet () {
-        if (bottom_sheet.sheet == session_view) {
-            bottom_sheet.open = false;
-        }
+        return null;
     }
 }

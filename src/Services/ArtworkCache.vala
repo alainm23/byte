@@ -13,7 +13,6 @@ public class Byte.Services.ArtworkCache : Object {
         public signal void finished ();
     }
 
-    // Delegates lose their target inside generic containers, so they are boxed.
     private class Waiter {
         public SourceFunc callback;
 
@@ -53,8 +52,6 @@ public class Byte.Services.ArtworkCache : Object {
         return url_template.replace ("{w}", pixels).replace ("{h}", pixels).replace ("{f}", "jpg");
     }
 
-    // Covers uploaded by the user come from a signed blobstore URL whose query changes on
-    // every request and expires after a day, so the query is left out of the cache key.
     private static string cache_key (string url_template, int size) {
         string url = build_url (url_template, size);
         int query = url.index_of_char ('?');
@@ -71,7 +68,6 @@ public class Byte.Services.ArtworkCache : Object {
         return texture;
     }
 
-    // The URL is kept on the avatar so a late answer for a recycled row is dropped.
     public void load_avatar (Adw.Avatar avatar, string? url_template) {
         avatar.set_data<string> ("byte-artwork-url", url_template ?? "");
 
@@ -139,7 +135,6 @@ public class Byte.Services.ArtworkCache : Object {
         if (bytes == null) {
             bytes = yield download (url);
 
-            // Without a {w}x{h} template the CDN returns the full-size image.
             if (bytes != null && !url_template.contains ("{w}")) {
                 bytes = yield scale_down (bytes, size);
             }
@@ -221,7 +216,6 @@ public class Byte.Services.ArtworkCache : Object {
             return;
         }
 
-        // The slot passes straight to the next waiter, so the counter stays the same.
         Idle.add ((owned) waiter.callback);
     }
 
@@ -235,7 +229,6 @@ public class Byte.Services.ArtworkCache : Object {
     }
 
     private void touch (string key) {
-        // Queue.remove () compares pointers, not string contents.
         unowned List<string>? link = memory_order.find_custom (key, strcmp);
         if (link != null) {
             memory_order.delete_link (link);

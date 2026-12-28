@@ -21,7 +21,7 @@ sqlite3_dep = dependency('sqlite3')
 libsoup_dep = dependency('libsoup-3.0')
 gdk_pixbuf_dep = dependency('gdk-pixbuf-2.0')
 gtk_dep = dependency('gtk4')
-libadwaita_dep = dependency('libadwaita-1', version: '>= 1.7.0')
+libadwaita_dep = dependency('libadwaita-1', version: '>= 1.8.0')
 
 prefix = get_option('prefix')
 localedir = prefix / get_option('localedir')

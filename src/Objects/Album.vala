@@ -12,7 +12,6 @@ public class Byte.Objects.Album : Object {
     public string? release_date { get; set; default = null; }
     public int64 duration_ms { get; set; default = 0; }
 
-    // releaseDate is YYYY-MM-DD, or just YYYY for some albums.
     public string? year {
         owned get {
             return release_date != null && release_date.length >= 4 ? release_date.substring (0, 4) : null;
@@ -37,7 +36,7 @@ public class Byte.Objects.Album : Object {
     public string search_key {
         get {
             if (_search_key == null) {
-                _search_key = Song.normalize ("%s %s".printf (title, artist));
+                _search_key = TextSearch.normalize ("%s %s".printf (title, artist));
             }
 
             return _search_key;

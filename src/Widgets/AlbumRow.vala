@@ -11,9 +11,8 @@ public class Byte.Widgets.AlbumRow : Adw.ActionRow {
     }
 
     construct {
-        use_markup = false;
         activatable = true;
-        title = album.title;
+        title = Markup.escape_text (album.title);
         title_lines = 1;
         subtitle = album.year != null ? "%s · %s".printf (album.year, album.songs_text) : album.songs_text;
 

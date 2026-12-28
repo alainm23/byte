@@ -15,32 +15,18 @@ public class Byte.Objects.Song : Object {
     public string? artwork_url { get; set; default = null; }
     public string? date_added { get; set; default = null; }
     public string? release_date { get; set; default = null; }
+    public bool favorite { get; set; default = false; }
     public int position { get; set; default = 0; }
 
     private string? _search_key = null;
     public string search_key {
         get {
             if (_search_key == null) {
-                _search_key = normalize ("%s %s %s".printf (title, artist ?? "", album ?? ""));
+                _search_key = TextSearch.normalize ("%s %s %s".printf (title, artist ?? "", album ?? ""));
             }
 
             return _search_key;
         }
-    }
-
-    public static string normalize (string text) {
-        string decomposed = text.normalize (-1, NormalizeMode.NFKD).casefold ();
-
-        var builder = new StringBuilder ();
-        int index = 0;
-        unichar character;
-        while (decomposed.get_next_char (ref index, out character)) {
-            if (character.type () != UnicodeType.NON_SPACING_MARK) {
-                builder.append_unichar (character);
-            }
-        }
-
-        return builder.str;
     }
 
     public string duration_text {
@@ -67,6 +53,7 @@ public class Byte.Objects.Song : Object {
         song.disc_number = (int) attributes.get_int_member_with_default ("discNumber", 0);
         song.date_added = get_string (attributes, "dateAdded") ?? album_date_added (json);
         song.release_date = get_string (attributes, "releaseDate");
+        song.favorite = attributes.get_boolean_member_with_default ("inFavorites", false);
         song.position = position;
 
         var artwork = get_object (attributes, "artwork");

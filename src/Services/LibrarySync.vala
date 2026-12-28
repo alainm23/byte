@@ -54,12 +54,38 @@ public class Byte.Services.LibrarySync : Object {
             }
 
             Database.get_default ().replace_songs (songs);
+            Byte.Application.settings.set_int64 ("last-synced", new DateTime.now_utc ().to_unix ());
         } catch (Error e) {
             warning ("Library sync failed: %s", e.message);
             failed = true;
         }
 
+        yield sync_playlists (engine);
+
         engine.disconnect (handler);
         syncing = false;
+    }
+
+    private async void sync_playlists (Byte.Engine engine) {
+        try {
+            var items = yield engine.fetch_library_playlists ();
+
+            var playlists = new GenericArray<Objects.Playlist> ();
+            int position = 0;
+            foreach (var element in items.get_elements ()) {
+                if (element.get_node_type () != Json.NodeType.OBJECT) {
+                    continue;
+                }
+
+                var playlist = Objects.Playlist.from_json (element.get_object (), position++);
+                if (playlist != null) {
+                    playlists.add (playlist);
+                }
+            }
+
+            Database.get_default ().replace_playlists (playlists);
+        } catch (Error e) {
+            warning ("Playlist sync failed: %s", e.message);
+        }
     }
 }

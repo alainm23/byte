@@ -3,13 +3,21 @@
  * SPDX-FileCopyrightText: 2026 Alain M. <https://github.com/alainm23>
  */
 
-public class Byte.AlbumsView : Adw.Bin {
+public class Byte.AlbumsView : Adw.NavigationPage {
+    private const int GRID_MARGIN = 6;
+    private const int MIN_COLUMN_WIDTH = 160;
+    private const int CELL_PADDING = 12;
+    private const int MAX_COLUMNS = 6;
+
     private GLib.ListStore store;
     private Gtk.SortListModel sort_model;
     private Gtk.CustomSorter sorter;
     private Gtk.CustomFilter filter;
     private Gtk.GridView grid_view;
-    private Gtk.SearchEntry filter_entry;
+    private Gtk.ScrolledWindow scrolled_window;
+    private GenericArray<Widgets.AlbumCell> cells = new GenericArray<Widgets.AlbumCell> ();
+    private int artwork_size = 148;
+    private Widgets.CollectionBar bar;
     private Gtk.MenuButton sort_button;
     private Gtk.Stack stack;
     private Gtk.Stack results_stack;
@@ -18,6 +26,7 @@ public class Byte.AlbumsView : Adw.Bin {
     private bool descending = true;
 
     construct {
+        title = _("Albums");
         store = new GLib.ListStore (typeof (Objects.Album));
         filter = new Gtk.CustomFilter ((item) => matches ((Objects.Album) item));
         sorter = new Gtk.CustomSorter ((a, b) => compare ((Objects.Album) a, (Objects.Album) b));
@@ -25,7 +34,12 @@ public class Byte.AlbumsView : Adw.Bin {
 
         var factory = new Gtk.SignalListItemFactory ();
         factory.setup.connect ((object) => {
-            ((Gtk.ListItem) object).child = new Widgets.AlbumCell ();
+            var cell = new Widgets.AlbumCell (artwork_size);
+            cells.add (cell);
+            ((Gtk.ListItem) object).child = cell;
+        });
+        factory.teardown.connect ((object) => {
+            cells.remove ((Widgets.AlbumCell) ((Gtk.ListItem) object).child);
         });
         factory.bind.connect ((object) => {
             var list_item = (Gtk.ListItem) object;
@@ -35,19 +49,20 @@ public class Byte.AlbumsView : Adw.Bin {
         grid_view = new Gtk.GridView (new Gtk.NoSelection (sort_model), factory) {
             single_click_activate = true,
             min_columns = 2,
-            max_columns = 6,
-            margin_start = 6,
-            margin_end = 6
+            max_columns = 2,
+            margin_start = GRID_MARGIN,
+            margin_end = GRID_MARGIN
         };
         grid_view.activate.connect ((position) => {
             var album = (Objects.Album) sort_model.get_item (position);
             activate_action_variant ("win.show-album", new Variant ("(ss)", album.artist, album.title));
         });
 
-        var scrolled_window = new Gtk.ScrolledWindow () {
+        scrolled_window = new Gtk.ScrolledWindow () {
             hscrollbar_policy = Gtk.PolicyType.NEVER,
             child = grid_view
         };
+        scrolled_window.hadjustment.notify["page-size"].connect (update_columns);
 
         var no_results_page = new Adw.StatusPage () {
             icon_name = "system-search-symbolic",
@@ -62,12 +77,9 @@ public class Byte.AlbumsView : Adw.Bin {
         results_stack.add_named (scrolled_window, "results");
         results_stack.add_named (no_results_page, "no-results");
 
-        filter_entry = new Gtk.SearchEntry () {
-            placeholder_text = _("Filter albums"),
-            hexpand = true
-        };
-        filter_entry.search_changed.connect (update_filter);
-        filter_entry.stop_search.connect (() => filter_entry.text = "");
+        bar = new Widgets.CollectionBar ();
+        bar.entry.placeholder_text = _("Filter albums");
+        bar.entry.search_changed.connect (update_filter);
 
         sort_button = new Gtk.MenuButton () {
             icon_name = "view-sort-descending-symbolic",
@@ -75,17 +87,8 @@ public class Byte.AlbumsView : Adw.Bin {
             menu_model = build_sort_menu ()
         };
 
-        var filter_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
-            margin_start = 12,
-            margin_end = 12,
-            margin_top = 6,
-            margin_bottom = 6
-        };
-        filter_row.append (filter_entry);
-        filter_row.append (sort_button);
-
         var list_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        list_box.append (filter_row);
+        list_box.append (bar);
         list_box.append (results_stack);
 
         var empty_page = new Adw.StatusPage () {
@@ -99,7 +102,17 @@ public class Byte.AlbumsView : Adw.Bin {
         stack.add_named (empty_page, "empty");
         stack.add_named (list_box, "list");
 
-        child = stack;
+        var header_bar = new Adw.HeaderBar () {
+            title_widget = new Widgets.HeaderTitle (title)
+        };
+        header_bar.pack_end (sort_button);
+
+        var toolbar_view = new Adw.ToolbarView () {
+            content = stack
+        };
+        toolbar_view.add_top_bar (header_bar);
+
+        child = toolbar_view;
 
         var actions = new SimpleActionGroup ();
         actions.add_action (Byte.Application.settings.create_action ("albums-sort-by"));
@@ -108,6 +121,7 @@ public class Byte.AlbumsView : Adw.Bin {
 
         sort_model.items_changed.connect (() => {
             results_stack.visible_child_name = sort_model.get_n_items () > 0 ? "results" : "no-results";
+            update_count ();
         });
 
         Byte.Application.settings.changed["albums-sort-by"].connect (update_sort);
@@ -116,6 +130,28 @@ public class Byte.AlbumsView : Adw.Bin {
 
         Services.Database.get_default ().songs_changed.connect (reload);
         reload ();
+    }
+
+    private void update_columns () {
+        int available = (int) scrolled_window.hadjustment.page_size - 2 * GRID_MARGIN;
+        if (available <= 0) {
+            return;
+        }
+
+        int columns = (available / MIN_COLUMN_WIDTH).clamp (2, MAX_COLUMNS);
+        int size = available / columns - CELL_PADDING;
+        if (size == artwork_size && columns == grid_view.min_columns) {
+            return;
+        }
+
+        artwork_size = size;
+        grid_view.min_columns = 1;
+        grid_view.max_columns = columns;
+        grid_view.min_columns = columns;
+
+        foreach (var cell in cells) {
+            cell.set_artwork_size (size);
+        }
     }
 
     private GLib.Menu build_sort_menu () {
@@ -146,6 +182,17 @@ public class Byte.AlbumsView : Adw.Bin {
 
         store.splice (0, store.get_n_items (), items);
         stack.visible_child_name = albums.length > 0 ? "list" : "empty";
+        update_count ();
+    }
+
+    private void update_count () {
+        uint total = store.get_n_items ();
+        uint shown = sort_model.get_n_items ();
+
+        string text = query_words.length > 0
+            ? _("%u of %u albums").printf (shown, total)
+            : ngettext ("%u album", "%u albums", (ulong) total).printf (total);
+        bar.count_text = text.up ();
     }
 
     private void update_sort () {
@@ -157,31 +204,17 @@ public class Byte.AlbumsView : Adw.Bin {
     }
 
     private void update_filter () {
-        string[] words = {};
-        foreach (unowned string word in Objects.Song.normalize (filter_entry.text).split (" ")) {
-            if (word != "") {
-                words += word;
-            }
-        }
-
-        query_words = words;
+        query_words = TextSearch.split_words (bar.entry.text);
         filter.changed (Gtk.FilterChange.DIFFERENT);
+        update_count ();
         scroll_to_top ();
     }
 
     private bool matches (Objects.Album album) {
-        foreach (unowned string word in query_words) {
-            if (!album.search_key.contains (word)) {
-                return false;
-            }
-        }
-
-        return true;
+        return TextSearch.matches (album.search_key, query_words);
     }
 
-    // Only the chosen field follows the order; ties fall back to artist and title, ascending.
     private int compare (Objects.Album a, Objects.Album b) {
-        // Albums without the chosen date go last in both orders.
         string? a_date = sort_by == "year" ? a.release_date : a.date_added;
         string? b_date = sort_by == "year" ? b.release_date : b.date_added;
         bool by_date = sort_by == "year" || sort_by == "date-added";

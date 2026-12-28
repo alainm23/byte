@@ -7,7 +7,6 @@ public class Byte.ChromeProcess : Object {
     public const string START_URL = "https://music.apple.com/";
     private const int FD_CLOEXEC = 1;
 
-    // Only browsers that ship Widevine; Chromium without it cannot play Apple Music.
     private const string[] CANDIDATES = {
         "google-chrome-stable",
         "google-chrome",
@@ -20,7 +19,6 @@ public class Byte.ChromeProcess : Object {
     public InputStream from_chrome { get; construct; }
     public OutputStream to_chrome { get; construct; }
 
-    // Spawning can fail and a construct block cannot throw, so launch () does it first.
     private ChromeProcess (Subprocess subprocess, InputStream from_chrome, OutputStream to_chrome) {
         Object (subprocess: subprocess, from_chrome: from_chrome, to_chrome: to_chrome);
     }
@@ -29,7 +27,6 @@ public class Byte.ChromeProcess : Object {
         return FileUtils.test ("/.flatpak-info", FileTest.EXISTS);
     }
 
-    // Chrome cannot run inside the sandbox, so under Flatpak the host's Chrome is used.
     private static string? find_on_host (string candidate) {
         string[] argv = {
             "flatpak-spawn", "--host", "sh", "-c", "command -v \"$1\"", "sh", candidate
@@ -64,7 +61,6 @@ public class Byte.ChromeProcess : Object {
                 path = Environment.find_program_in_path (candidate);
             }
 
-            // Snap builds lack Widevine and cannot use a profile inside a hidden directory.
             if (path != null && !path.contains ("/snap/")) {
                 return path;
             }
@@ -79,10 +75,8 @@ public class Byte.ChromeProcess : Object {
         Unix.open_pipe (commands, FD_CLOEXEC);
         Unix.open_pipe (answers, FD_CLOEXEC);
 
-        // A string[] built with += stays NULL-terminated, which spawnv requires.
         string[] argv = {};
         if (in_flatpak ()) {
-            // --watch-bus ends the host Chrome if Byte dies without closing it.
             argv += "flatpak-spawn";
             argv += "--host";
             argv += "--watch-bus";
@@ -102,12 +96,10 @@ public class Byte.ChromeProcess : Object {
             argv += "--app=" + START_URL;
         } else {
             argv += "--headless=new";
-            // Wide enough for the page to render its sidebar, where the account name lives.
             argv += "--window-size=1280,800";
             argv += START_URL;
         }
 
-        // --remote-debugging-pipe reads commands from fd 3 and writes replies to fd 4.
         var launcher = new SubprocessLauncher (SubprocessFlags.STDOUT_SILENCE | SubprocessFlags.STDERR_SILENCE);
         launcher.take_fd (commands[0], 3);
         launcher.take_fd (answers[1], 4);

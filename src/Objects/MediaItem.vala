@@ -10,6 +10,14 @@ public class Byte.Objects.MediaItem : Object {
     public string subtitle { get; set; default = ""; }
     public string? artwork_url { get; set; default = null; }
 
+    public Variant to_playlist_variant () {
+        return new Variant ("(sss)", id, title, artwork_url ?? "");
+    }
+
+    public Variant to_album_variant () {
+        return new Variant ("(ssss)", id, title, subtitle, artwork_url ?? "");
+    }
+
     public static MediaItem? from_json (Json.Object json) {
         string? kind = kind_from_type (get_string (json, "type"));
         var attributes = get_object (json, "attributes");

@@ -203,6 +203,56 @@ public class Byte.Engine : Object {
         yield run_bridge ("window.__byteBridge.playSongs(%s, %d)".printf (items_json, start_index), 60);
     }
 
+    public async Json.Array fetch_library_playlists () throws Error {
+        var node = yield run_bridge ("window.__byteBridge.libraryPlaylists()", 60);
+
+        if (node == null || node.get_node_type () != Json.NodeType.ARRAY) {
+            throw new IOError.INVALID_DATA ("Unexpected playlists response");
+        }
+
+        return node.get_array ();
+    }
+
+    public async Json.Array fetch_playlist_tracks (string id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.playlistTracks(%s)".printf (to_js_string (id)), 60);
+
+        if (node == null || node.get_node_type () != Json.NodeType.ARRAY) {
+            throw new IOError.INVALID_DATA ("Unexpected playlist tracks response");
+        }
+
+        return node.get_array ();
+    }
+
+    public async Json.Object fetch_song_links (string catalog_id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.songLinks(%s)".printf (to_js_string (catalog_id)), 30);
+
+        if (node == null || node.get_node_type () != Json.NodeType.OBJECT) {
+            throw new IOError.INVALID_DATA ("Unexpected song links response");
+        }
+
+        return node.get_object ();
+    }
+
+    public async Json.Object fetch_artist_catalog (string id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.artistCatalog(%s)".printf (to_js_string (id)), 60);
+
+        if (node == null || node.get_node_type () != Json.NodeType.OBJECT) {
+            throw new IOError.INVALID_DATA ("Unexpected artist response");
+        }
+
+        return node.get_object ();
+    }
+
+    public async Json.Array fetch_album_tracks (string id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.albumTracks(%s)".printf (to_js_string (id)), 60);
+
+        if (node == null || node.get_node_type () != Json.NodeType.ARRAY) {
+            throw new IOError.INVALID_DATA ("Unexpected album tracks response");
+        }
+
+        return node.get_array ();
+    }
+
     public async Json.Object fetch_home () throws Error {
         var node = yield run_bridge ("window.__byteBridge.home()", 60);
 
@@ -219,6 +269,67 @@ public class Byte.Engine : Object {
 
     private static string to_js_string (string value) {
         return Json.to_string (new Json.Node.alloc ().init_string (value), false);
+    }
+
+    public async Json.Object? fetch_queue () throws Error {
+        var node = yield run_bridge ("window.__byteBridge.queue()");
+        return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
+    }
+
+    public async bool is_favorite (string song_id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.isFavorite(%s)".printf (to_js_string (song_id)));
+        return node != null && node.get_value_type () == typeof (bool) && node.get_boolean ();
+    }
+
+    public async void set_favorite (string song_id, bool favorite) throws Error {
+        yield run_bridge ("window.__byteBridge.setFavorite(%s, %s)".printf (
+            to_js_string (song_id), favorite ? "true" : "false"
+        ));
+    }
+
+    public async Json.Object search_catalog (string term) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.searchCatalog(%s)".printf (to_js_string (term)), 30);
+
+        if (node == null || node.get_node_type () != Json.NodeType.OBJECT) {
+            throw new IOError.INVALID_DATA ("Unexpected search response");
+        }
+
+        return node.get_object ();
+    }
+
+    public async string? fetch_lyrics (string song_id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.lyrics(%s)".printf (to_js_string (song_id)), 30);
+
+        if (node == null || node.get_node_type () != Json.NodeType.OBJECT) {
+            throw new IOError.INVALID_DATA ("Unexpected lyrics response");
+        }
+
+        var lyrics = node.get_object ();
+        if (!lyrics.has_member ("ttml") || lyrics.get_member ("ttml").get_value_type () != typeof (string)) {
+            return null;
+        }
+
+        return lyrics.get_string_member ("ttml");
+    }
+
+    public async void add_song (string catalog_id) throws Error {
+        yield run_bridge ("window.__byteBridge.addSong(%s)".printf (to_js_string (catalog_id)));
+    }
+
+    public async void remove_song (string library_id) throws Error {
+        yield run_bridge ("window.__byteBridge.removeSong(%s)".printf (to_js_string (library_id)));
+    }
+
+    public async void queue_song (string id, bool next) throws Error {
+        yield run_bridge ("window.__byteBridge.queueSong(%s, %s)".printf (to_js_string (id), next ? "true" : "false"));
+    }
+
+    public async void jump_to (int index) throws Error {
+        yield run_bridge ("window.__byteBridge.jumpTo(%d)".printf (index));
+    }
+
+    public async void set_repeat (string mode) throws Error {
+        yield run_bridge ("window.__byteBridge.setRepeat(%s)".printf (to_js_string (mode)));
     }
 
     public async void seek (int seconds) throws Error {
@@ -351,6 +462,20 @@ public class Byte.Engine : Object {
         page_session = session;
 
         yield cdp.send ("Runtime.enable", null, session);
+
+        // Asks the page to skip its motion artwork; the bridge still stops any video that plays.
+        try {
+            var feature = new Json.Object ();
+            feature.set_string_member ("name", "prefers-reduced-motion");
+            feature.set_string_member ("value", "reduce");
+            var features = new Json.Array ();
+            features.add_object_element (feature);
+            var media_args = new Json.Object ();
+            media_args.set_array_member ("features", features);
+            yield cdp.send ("Emulation.setEmulatedMedia", media_args, session);
+        } catch (Error e) {
+            warning ("Could not request reduced motion: %s", e.message);
+        }
         var binding = new Json.Object ();
         binding.set_string_member ("name", "__byteEvent");
         yield cdp.send ("Runtime.addBinding", binding, session);

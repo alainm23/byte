@@ -4,7 +4,6 @@
  */
 
 public class Byte.Services.Player : Object {
-    // Keeps the setQueue call small; the whole library would be thousands of ids.
     private const uint QUEUE_LIMIT = 100;
 
     public bool has_track { get; private set; default = false; }
@@ -15,15 +14,20 @@ public class Byte.Services.Player : Object {
     public bool playing { get; private set; default = false; }
     public bool loading { get; private set; default = false; }
     public bool shuffle { get; set; default = false; }
+    public string repeat_mode { get; set; default = "none"; }
 
-    // MusicKit reports the item under the id it was queued with, a catalog or a library one,
-    // so both are kept to recognize the song in the library.
+    public GLib.ListStore queue { get; private set; default = new GLib.ListStore (typeof (Objects.QueueItem)); }
+
+    public bool favorite { get; private set; default = false; }
+    public bool can_favorite { get; private set; default = false; }
+
     public string? current_id { get; private set; default = null; }
     public string? current_catalog_id { get; private set; default = null; }
     public double position { get; private set; default = 0; }
     public double duration { get; private set; default = 0; }
 
     public signal void error (string message);
+    public signal void info (string message);
     public signal void seeked (double position);
     public signal void track_changed ();
 
@@ -43,12 +47,15 @@ public class Byte.Services.Player : Object {
         engine.bridge_event.connect (on_bridge_event);
 
         Byte.Application.settings.bind ("shuffle", this, "shuffle", SettingsBindFlags.DEFAULT);
+        Byte.Application.settings.bind ("repeat-mode", this, "repeat-mode", SettingsBindFlags.DEFAULT);
+        notify["repeat-mode"].connect (apply_repeat);
+        notify["current-id"].connect (load_favorite);
 
-        // Any state change other than READY means Chrome was restarted and playback stopped.
         engine.notify["state"].connect (() => {
             if (engine.state != Byte.EngineState.READY) {
                 current_id = null;
                 current_catalog_id = null;
+                queue.remove_all ();
                 has_track = false;
                 playing = false;
                 loading = false;
@@ -111,8 +118,8 @@ public class Byte.Services.Player : Object {
 
     private void start (GenericArray<Objects.Song> queue) {
         var song = queue[0];
-        current_id = song.id;
         current_catalog_id = song.catalog_id;
+        current_id = song.id;
 
         title = song.title;
         artist = song.artist ?? "";
@@ -126,6 +133,8 @@ public class Byte.Services.Player : Object {
         engine.play_songs.begin (queue, 0, (obj, res) => {
             try {
                 engine.play_songs.end (res);
+                apply_repeat ();
+                refresh_queue ();
             } catch (Error e) {
                 warning ("Playback failed: %s", e.message);
                 loading = false;
@@ -154,6 +163,34 @@ public class Byte.Services.Player : Object {
         send_control ("previous");
     }
 
+    public void cycle_repeat () {
+        switch (repeat_mode) {
+            case "none":
+                repeat_mode = "all";
+                break;
+            case "all":
+                repeat_mode = "one";
+                break;
+            default:
+                repeat_mode = "none";
+                break;
+        }
+    }
+
+    private void apply_repeat () {
+        if (!has_track) {
+            return;
+        }
+
+        engine.set_repeat.begin (repeat_mode, (obj, res) => {
+            try {
+                engine.set_repeat.end (res);
+            } catch (Error e) {
+                warning ("Setting repeat failed: %s", e.message);
+            }
+        });
+    }
+
     public void seek (double seconds) {
         position = seconds.clamp (0, duration);
         seeked (position);
@@ -169,7 +206,6 @@ public class Byte.Services.Player : Object {
     }
 
     public void play_item (Objects.MediaItem item) {
-        // The real track is only known once MusicKit reports it.
         current_id = null;
         current_catalog_id = null;
         title = item.title;
@@ -184,12 +220,192 @@ public class Byte.Services.Player : Object {
         engine.play_item.begin (item.kind, item.id, (obj, res) => {
             try {
                 engine.play_item.end (res);
+                apply_repeat ();
+                refresh_queue ();
             } catch (Error e) {
                 warning ("Playback failed: %s", e.message);
                 loading = false;
                 error (_("Could not play this item"));
             }
         });
+    }
+
+    private string? rating_id () {
+        return current_catalog_id ?? current_id;
+    }
+
+    private void load_favorite () {
+        favorite = false;
+        can_favorite = false;
+
+        string? id = rating_id ();
+        if (id == null) {
+            return;
+        }
+
+        engine.is_favorite.begin (id, (obj, res) => {
+            try {
+                bool value = engine.is_favorite.end (res);
+                if (rating_id () == id) {
+                    favorite = value;
+                    can_favorite = true;
+                }
+            } catch (Error e) {
+                warning ("Reading the rating of %s failed: %s", id, e.message);
+            }
+        });
+    }
+
+    public void toggle_favorite () {
+        string? id = rating_id ();
+        if (id == null || !can_favorite) {
+            return;
+        }
+
+        var database = Services.Database.get_default ();
+        string? library_id = current_id;
+        string? catalog_id = current_catalog_id;
+
+        bool wanted = !favorite;
+        favorite = wanted;
+        database.mark_favorite (library_id, catalog_id, wanted);
+
+        engine.set_favorite.begin (id, wanted, (obj, res) => {
+            try {
+                engine.set_favorite.end (res);
+                info (wanted ? _("Added to Favorites") : _("Removed from Favorites"));
+            } catch (Error e) {
+                warning ("Rating %s failed: %s", id, e.message);
+                database.mark_favorite (library_id, catalog_id, !wanted);
+                if (rating_id () == id) {
+                    favorite = !wanted;
+                }
+                error (wanted ? _("Could not add to favorites") : _("Could not remove from favorites"));
+            }
+        });
+    }
+
+    public void play_song (Objects.Song song) {
+        var single = new GLib.ListStore (typeof (Objects.Song));
+        single.append (song);
+        play_from (single, 0);
+    }
+
+    public void play_next (Objects.Song song) {
+        enqueue (song, true);
+    }
+
+    public void add_to_queue (Objects.Song song) {
+        enqueue (song, false);
+    }
+
+    private void enqueue (Objects.Song song, bool next) {
+        if (!has_track) {
+            play_song (song);
+            return;
+        }
+
+        engine.queue_song.begin (song.catalog_id ?? song.id, next, (obj, res) => {
+            try {
+                engine.queue_song.end (res);
+                refresh_queue ();
+            } catch (Error e) {
+                warning ("Queueing %s failed: %s", song.title, e.message);
+                error (_("Could not add to the queue"));
+            }
+        });
+    }
+
+    public void add_to_library (Objects.Song song) {
+        string catalog_id = song.catalog_id ?? song.id;
+
+        engine.add_song.begin (catalog_id, (obj, res) => {
+            try {
+                engine.add_song.end (res);
+                Services.Database.get_default ().mark_added (catalog_id);
+                info (_("Added to Library"));
+            } catch (Error e) {
+                warning ("Adding %s to the library failed: %s", song.title, e.message);
+                error (_("Could not add to the library"));
+            }
+        });
+    }
+
+    public void remove_from_library (Objects.Song song) {
+        engine.remove_song.begin (song.id, (obj, res) => {
+            try {
+                engine.remove_song.end (res);
+                Services.Database.get_default ().remove_song (song.id);
+                info (_("Removed from Library"));
+            } catch (Error e) {
+                warning ("Removing %s from the library failed: %s", song.title, e.message);
+                error (_("Could not remove from the library"));
+            }
+        });
+    }
+
+    public void set_song_favorite (Objects.Song song, bool wanted) {
+        var database = Services.Database.get_default ();
+        database.mark_favorite (song.id, song.catalog_id, wanted);
+        if (is_current (song)) {
+            favorite = wanted;
+        }
+
+        engine.set_favorite.begin (song.catalog_id ?? song.id, wanted, (obj, res) => {
+            try {
+                engine.set_favorite.end (res);
+                info (wanted ? _("Added to Favorites") : _("Removed from Favorites"));
+            } catch (Error e) {
+                warning ("Rating %s failed: %s", song.title, e.message);
+                database.mark_favorite (song.id, song.catalog_id, !wanted);
+                if (is_current (song)) {
+                    favorite = !wanted;
+                }
+                error (wanted ? _("Could not add to favorites") : _("Could not remove from favorites"));
+            }
+        });
+    }
+
+    public void jump_to (Objects.QueueItem item) {
+        engine.jump_to.begin (item.index, (obj, res) => {
+            try {
+                engine.jump_to.end (res);
+            } catch (Error e) {
+                warning ("Jumping in the queue failed: %s", e.message);
+                error (_("Playback control failed"));
+            }
+        });
+    }
+
+    private void refresh_queue () {
+        engine.fetch_queue.begin ((obj, res) => {
+            try {
+                var data = engine.fetch_queue.end (res);
+                if (data != null) {
+                    update_queue (data);
+                }
+            } catch (Error e) {
+                warning ("Reading the queue failed: %s", e.message);
+            }
+        });
+    }
+
+    private void update_queue (Json.Object data) {
+        if (!data.has_member ("items") || data.get_member ("items").get_node_type () != Json.NodeType.ARRAY) {
+            return;
+        }
+
+        var items = data.get_array_member ("items");
+        Object[] upcoming = new Object[items.get_length ()];
+        int count = 0;
+        foreach (var element in items.get_elements ()) {
+            if (element.get_node_type () == Json.NodeType.OBJECT) {
+                upcoming[count++] = Objects.QueueItem.from_json (element.get_object ());
+            }
+        }
+        upcoming.resize (count);
+
+        queue.splice (0, queue.get_n_items (), upcoming);
     }
 
     public bool is_current (Objects.Song song) {
@@ -205,6 +421,7 @@ public class Byte.Services.Player : Object {
     }
 
     private void send_control (string action) {
+
         engine.control.begin (action, (obj, res) => {
             try {
                 engine.control.end (res);
@@ -217,6 +434,11 @@ public class Byte.Services.Player : Object {
 
     private void on_bridge_event (string name, Json.Object? data) {
         if (data == null) {
+            return;
+        }
+
+        if (name == "queueChanged") {
+            update_queue (data);
             return;
         }
 

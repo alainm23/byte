@@ -3,4 +3,13 @@
   <gresource prefix="/io/github/alainm23/byte">
     <file alias="stylesheet.css" compressed="true">resources/stylesheet/stylesheet.css</file>
   </gresource>
+  <gresource prefix="/io/github/alainm23/byte/icons/scalable/actions">
+    <file alias="dock-left-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/dock-left-symbolic.svg</file>
+    <file alias="dock-right-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/dock-right-symbolic.svg</file>
+    <file alias="media-playlist-consecutive-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/media-playlist-consecutive-symbolic.svg</file>
+    <file alias="media-playlist-shuffle-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/media-playlist-shuffle-symbolic.svg</file>
+    <file alias="media-playlist-repeat-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/media-playlist-repeat-symbolic.svg</file>
+    <file alias="media-playlist-repeat-song-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/media-playlist-repeat-song-symbolic.svg</file>
+    <file alias="note-symbolic.svg" compressed="true" preprocess="xml-stripblanks">resources/icons/note-symbolic.svg</file>
+  </gresource>
 </gresources>
