@@ -52,10 +52,10 @@ public class Byte.PlaylistView : Adw.NavigationPage {
 
         var play_button = new Widgets.PillButton ("media-playback-start-symbolic", _("Play"));
         play_button.add_css_class ("suggested-action");
-        play_button.clicked.connect (() => player.play_all (songs, false));
+        play_button.clicked.connect (() => player.play_all (songs, false, playlist));
 
         var shuffle_button = new Widgets.PillButton ("media-playlist-shuffle-symbolic", _("Shuffle"));
-        shuffle_button.clicked.connect (() => player.play_all (songs, true));
+        shuffle_button.clicked.connect (() => player.play_all (songs, true, playlist));
 
         var actions_row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
             homogeneous = true,
@@ -101,7 +101,7 @@ public class Byte.PlaylistView : Adw.NavigationPage {
             margin_end = 12
         };
         tracks.add_css_class ("boxed-list");
-        tracks.row_activated.connect ((row) => player.play_from (songs, row.get_index ()));
+        tracks.row_activated.connect ((row) => player.play_from (songs, row.get_index (), playlist));
 
         var empty_page = new Adw.StatusPage () {
             icon_name = "audio-x-generic-symbolic",

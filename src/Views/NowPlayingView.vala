@@ -13,7 +13,7 @@ public class Byte.NowPlayingView : Adw.Bin {
     private Gtk.Scale progress_scale;
     private Gtk.Label elapsed_label;
     private Gtk.Label remaining_label;
-    private GLib.Menu track_menu;
+    private Widgets.SongMenu song_menu;
     private Gtk.Button play_button;
     private Gtk.Image play_icon;
     private Gtk.Stack play_stack;
@@ -167,10 +167,14 @@ public class Byte.NowPlayingView : Adw.Bin {
             margin_bottom = 18
         };
 
-        track_menu = new GLib.Menu ();
+        song_menu = new Widgets.SongMenu () {
+            show_play = false
+        };
+        song_menu.attach (this);
+
         var more_button = new Gtk.MenuButton () {
             icon_name = "view-more-symbolic",
-            menu_model = track_menu,
+            popover = song_menu.popover,
             halign = Gtk.Align.END,
             tooltip_text = _("More")
         };
@@ -179,24 +183,6 @@ public class Byte.NowPlayingView : Adw.Bin {
         // Rebuilt on every open, so "Add to Library" disappears once the song is added.
         more_button.set_create_popup_func (() => update_track_menu ());
 
-        var actions = new SimpleActionGroup ();
-        var add_to_library_action = new SimpleAction ("add-to-library", null);
-        add_to_library_action.activate.connect (() => {
-            var song = current_song ();
-            if (song != null) {
-                player.add_to_library (song);
-            }
-        });
-        actions.add_action (add_to_library_action);
-
-        var go_artist_action = new SimpleAction ("go-artist", null);
-        go_artist_action.activate.connect (go_to_artist);
-        actions.add_action (go_artist_action);
-
-        var go_album_action = new SimpleAction ("go-album", null);
-        go_album_action.activate.connect (go_to_album);
-        actions.add_action (go_album_action);
-        insert_action_group ("now-playing", actions);
 
         lyrics_button = new Gtk.ToggleButton () {
             child = new Adw.ButtonContent () {
@@ -511,94 +497,26 @@ public class Byte.NowPlayingView : Adw.Bin {
         };
     }
 
-    // Library songs open the local pages; anything else is looked up in the catalog.
-    private void go_to_artist () {
-        var database = Services.Database.get_default ();
-        if (database.get_artist (player.artist) != null) {
-            activate_action_variant ("win.show-artist", new Variant.string (player.artist));
-            return;
-        }
-
-        open_catalog_link.begin ("artist");
-    }
-
-    private void go_to_album () {
-        var database = Services.Database.get_default ();
-        if (database.get_album (player.artist, player.album) != null) {
-            activate_action_variant ("win.show-album", new Variant ("(ss)", player.artist, player.album));
-            return;
-        }
-
-        open_catalog_link.begin ("album");
-    }
-
-    private async void open_catalog_link (string kind) {
-        string? catalog_id = player.current_catalog_id;
-        if (catalog_id == null && player.current_id != null && !player.current_id.has_prefix ("i.")) {
-            catalog_id = player.current_id;
-        }
-
-        if (catalog_id == null) {
-            player.error (_("Not available in Apple Music"));
-            return;
-        }
-
-        Json.Object? link = null;
-        try {
-            var links = yield Byte.Engine.get_default ().fetch_song_links (catalog_id);
-            if (links.has_member (kind) && links.get_member (kind).get_node_type () == Json.NodeType.OBJECT) {
-                link = links.get_object_member (kind);
-            }
-        } catch (Error e) {
-            warning ("Loading the %s of %s failed: %s", kind, player.title, e.message);
-        }
-
-        if (link == null) {
-            player.error (kind == "artist" ? _("Could not open the artist") : _("Could not open the album"));
-            return;
-        }
-
-        string id = json_string (link, "id") ?? "";
-        string name = json_string (link, "name") ?? (kind == "artist" ? player.artist : player.album);
-        string artwork = json_string (link, "artwork") ?? "";
-
-        if (kind == "artist") {
-            activate_action_variant ("win.show-remote-artist", new Variant ("(sss)", id, name, artwork));
-        } else {
-            string artist = json_string (link, "artist") ?? player.artist;
-            activate_action_variant ("win.show-remote-album", new Variant ("(ssss)", id, name, artist, artwork));
-        }
-    }
-
-    private static string? json_string (Json.Object json, string member) {
-        if (!json.has_member (member) || json.get_member (member).get_value_type () != typeof (string)) {
-            return null;
-        }
-
-        return json.get_string_member (member);
-    }
-
     private void update_track_menu () {
-        track_menu.remove_all ();
-
-        var section = new GLib.Menu ();
-        if (player.artist != "") {
-            section.append (_("Go to Artist"), "now-playing.go-artist");
-        }
-
-        if (player.artist != "" && player.album != "") {
-            section.append (_("Go to Album"), "now-playing.go-album");
-        }
-
         var song = current_song ();
-        bool signed_in = Byte.Engine.get_default ().state == Byte.EngineState.READY;
-        if (signed_in && song != null && !Services.Database.get_default ().in_library (song)) {
-            var library_section = new GLib.Menu ();
-            library_section.append (_("Add to Library"), "now-playing.add-to-library");
-            track_menu.append_section (null, library_section);
+        song_menu.song = song;
+        song_menu.playlist = song != null && in_source_playlist (song) ? player.source_playlist : null;
+        song_menu.rebuild ();
+    }
+
+    private bool in_source_playlist (Objects.Song song) {
+        var playlist = player.source_playlist;
+        if (playlist == null) {
+            return false;
         }
 
-        track_menu.append_section (null, section);
+        foreach (var track in Services.Database.get_default ().get_playlist_songs (playlist.id)) {
+            if (Services.Player.same_song (track, song)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void update_play_button () {

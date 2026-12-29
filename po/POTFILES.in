@@ -28,4 +28,6 @@ src/Widgets/HeaderTitle.vala
 src/Widgets/MediaRow.vala
 src/Widgets/PlayerBar.vala
 src/Widgets/Shelf.vala
+src/Widgets/MenuItem.vala
+src/Widgets/SongMenu.vala
 src/Widgets/SongRow.vala

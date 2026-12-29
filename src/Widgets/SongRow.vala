@@ -4,12 +4,9 @@
  */
 
 public class Byte.Widgets.SongRow : Gtk.Box {
-    private delegate void ActionCallback ();
-
     public bool numbered { get; construct; default = false; }
     public bool go_to_artist { get; set; default = true; }
     public bool go_to_album { get; set; default = true; }
-
     public Objects.Playlist? playlist { get; set; default = null; }
 
     private Gtk.Label title_label;
@@ -21,7 +18,7 @@ public class Byte.Widgets.SongRow : Gtk.Box {
     private Gtk.Label? number_label = null;
     private Gtk.Overlay leading_overlay;
     private Gtk.Box? indicator = null;
-    private Gtk.PopoverMenu? menu_popover = null;
+    private SongMenu song_menu;
     private Services.Player player;
     private Objects.Song? song = null;
     private ulong[] player_handlers = {};
@@ -135,7 +132,13 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         long_press.pressed.connect ((x, y) => show_menu (x, y));
         add_controller (long_press);
 
-        add_song_actions ();
+        song_menu = new SongMenu ();
+        bind_property ("go-to-artist", song_menu, "go-to-artist", BindingFlags.SYNC_CREATE);
+        bind_property ("go-to-album", song_menu, "go-to-album", BindingFlags.SYNC_CREATE);
+        bind_property ("playlist", song_menu, "playlist", BindingFlags.SYNC_CREATE);
+        song_menu.attach (this);
+        song_menu.popover.halign = Gtk.Align.START;
+        song_menu.popover.set_parent (this);
 
         player_handlers += player.notify["current-id"].connect (update_playing);
         player_handlers += player.notify["has-track"].connect (update_playing);
@@ -145,6 +148,7 @@ public class Byte.Widgets.SongRow : Gtk.Box {
 
     public void bind (Objects.Song song) {
         this.song = song;
+        song_menu.song = song;
         title_label.label = song.title;
         subtitle_label.label = song.artist ?? "";
         duration_label.label = song.duration_text;
@@ -161,187 +165,14 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         update_playing ();
     }
 
-    private void add_song_actions () {
-        var actions = new SimpleActionGroup ();
-
-        add_song_action (actions, "play", () => player.play_song (song));
-        add_song_action (actions, "play-next", () => player.play_next (song));
-        add_song_action (actions, "add-to-queue", () => player.add_to_queue (song));
-        add_song_action (actions, "toggle-favorite", () => player.set_song_favorite (song, !is_favorite ()));
-        add_song_action (actions, "add-to-library", () => player.add_to_library (song));
-        add_song_action (actions, "remove-from-library", confirm_remove);
-        add_song_action (actions, "remove-from-playlist", () => {
-            if (playlist != null) {
-                player.remove_from_playlist (song, playlist);
-            }
-        });
-        add_song_action (actions, "copy-link", () => {
-            string? link = player.song_link (song);
-            if (link != null) {
-                get_clipboard ().set_text (link);
-                player.info (_("Link Copied"));
-            }
-        });
-
-        var add_to_playlist_action = new SimpleAction ("add-to-playlist", VariantType.STRING);
-        add_to_playlist_action.activate.connect ((parameter) => {
-            var playlist = Services.Database.get_default ().get_playlist (parameter.get_string ());
-            if (song != null && playlist != null) {
-                add_to_playlist.begin (song, playlist);
-            }
-        });
-        actions.add_action (add_to_playlist_action);
-
-        add_song_action (actions, "go-artist", () => {
-            activate_action_variant ("win.show-artist", new Variant.string (song.artist));
-        });
-        add_song_action (actions, "go-album", () => {
-            activate_action_variant ("win.show-album", new Variant ("(ss)", song.artist ?? "", song.album));
-        });
-
-        insert_action_group ("song", actions);
-    }
-
-    private void add_song_action (SimpleActionGroup actions, string name, owned ActionCallback callback) {
-        var action = new SimpleAction (name, null);
-        action.activate.connect (() => {
-            if (song != null) {
-                callback ();
-            }
-        });
-        actions.add_action (action);
-    }
-
-    private GLib.Menu build_menu () {
-        var play_section = new GLib.Menu ();
-        play_section.append (_("Play"), "song.play");
-        play_section.append (_("Play Next"), "song.play-next");
-        play_section.append (_("Add to Queue"), "song.add-to-queue");
-
-        bool signed_in = Byte.Engine.get_default ().state == Byte.EngineState.READY;
-
-        var library_section = new GLib.Menu ();
-        if (signed_in && !Services.Database.get_default ().in_library (song)) {
-            library_section.append (_("Add to Library"), "song.add-to-library");
-        }
-        if (signed_in) {
-            library_section.append (is_favorite () ? _("Remove from Favorites") : _("Favorite"),
-                "song.toggle-favorite");
-
-            var playlists = Services.Database.get_default ().get_editable_playlists ();
-            if (playlists.length > 0) {
-                var playlists_menu = new GLib.Menu ();
-                foreach (var playlist in playlists) {
-                    var item = new GLib.MenuItem (playlist.name, null);
-                    item.set_action_and_target_value ("song.add-to-playlist", new Variant.string (playlist.id));
-                    playlists_menu.append_item (item);
-                }
-
-                library_section.append_submenu (_("Add to Playlist"), playlists_menu);
-            }
-        }
-
-        var go_section = new GLib.Menu ();
-        if (go_to_artist && song.artist != null && song.artist != "") {
-            go_section.append (_("Go to Artist"), "song.go-artist");
-        }
-        if (go_to_album && song.artist != null && song.album != null && song.album != "") {
-            go_section.append (_("Go to Album"), "song.go-album");
-        }
-
-        var menu = new GLib.Menu ();
-        menu.append_section (null, play_section);
-        if (library_section.get_n_items () > 0) {
-            menu.append_section (null, library_section);
-        }
-        if (go_section.get_n_items () > 0) {
-            menu.append_section (null, go_section);
-        }
-
-        if (player.song_link (song) != null) {
-            var share_section = new GLib.Menu ();
-            share_section.append (_("Copy Link"), "song.copy-link");
-            menu.append_section (null, share_section);
-        }
-
-        var remove_section = new GLib.Menu ();
-        if (signed_in && playlist != null) {
-            remove_section.append (_("Remove from Playlist"), "song.remove-from-playlist");
-        }
-        if (signed_in && song.id.has_prefix ("i.")) {
-            remove_section.append (_("Remove from Library"), "song.remove-from-library");
-        }
-        if (remove_section.get_n_items () > 0) {
-            menu.append_section (null, remove_section);
-        }
-
-        return menu;
-    }
-
-    private async void add_to_playlist (Objects.Song target, Objects.Playlist playlist) {
-        if (!yield player.playlist_contains (target, playlist)) {
-            player.add_to_playlist (target, playlist);
-            return;
-        }
-
-        var dialog = new Adw.AlertDialog (
-            _("Already in Playlist"),
-            _("“%s” is already in “%s”. Add it again?").printf (target.title, playlist.name)
-        );
-        dialog.add_response ("skip", _("Skip"));
-        dialog.add_response ("add", _("Add Anyway"));
-        dialog.set_response_appearance ("add", Adw.ResponseAppearance.SUGGESTED);
-        dialog.default_response = "skip";
-        dialog.close_response = "skip";
-
-        dialog.response.connect ((response) => {
-            if (response == "add") {
-                player.add_to_playlist (target, playlist);
-            }
-        });
-
-        dialog.present (this);
-    }
-
-    private void confirm_remove () {
-        var target = song;
-
-        var dialog = new Adw.AlertDialog (
-            _("Remove from Library?"),
-            _("“%s” will be removed from your Apple Music library and from your playlists, on all your devices.")
-                .printf (target.title)
-        );
-        dialog.add_response ("cancel", _("Cancel"));
-        dialog.add_response ("remove", _("Remove"));
-        dialog.set_response_appearance ("remove", Adw.ResponseAppearance.DESTRUCTIVE);
-        dialog.default_response = "cancel";
-        dialog.close_response = "cancel";
-
-        dialog.response.connect ((response) => {
-            if (response == "remove") {
-                player.remove_from_library (target);
-            }
-        });
-
-        dialog.present (this);
-    }
-
     private void show_menu (double x, double y) {
         if (song == null) {
             return;
         }
 
-        if (menu_popover == null) {
-            menu_popover = new Gtk.PopoverMenu.from_model (null) {
-                has_arrow = false,
-                halign = Gtk.Align.START
-            };
-            menu_popover.set_parent (this);
-        }
-
-        menu_popover.menu_model = build_menu ();
-        menu_popover.set_pointing_to (Gdk.Rectangle () { x = (int) x, y = (int) y, width = 1, height = 1 });
-        menu_popover.popup ();
+        song_menu.rebuild ();
+        song_menu.popover.set_pointing_to (Gdk.Rectangle () { x = (int) x, y = (int) y, width = 1, height = 1 });
+        song_menu.popover.popup ();
     }
 
     private bool is_favorite () {
@@ -418,9 +249,8 @@ public class Byte.Widgets.SongRow : Gtk.Box {
             favorites_handler = 0;
         }
 
-        if (menu_popover != null) {
-            menu_popover.unparent ();
-            menu_popover = null;
+        if (song_menu.popover.get_parent () == this) {
+            song_menu.popover.unparent ();
         }
 
         base.dispose ();

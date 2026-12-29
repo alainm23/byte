@@ -43,6 +43,9 @@ sources = [
   'Widgets/PlayerBar.vala',
   'Widgets/QueueRow.vala',
   'Widgets/Shelf.vala',
+  'Widgets/MenuItem.vala',
+  'Widgets/MenuSeparator.vala',
+  'Widgets/SongMenu.vala',
   'Widgets/SongRow.vala',
   config_file,
 ]
