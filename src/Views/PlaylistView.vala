@@ -171,7 +171,9 @@ public class Byte.PlaylistView : Adw.NavigationPage {
             songs.append (song);
             duration_ms += song.duration_ms;
 
-            var row = new Widgets.SongRow ();
+            var row = new Widgets.SongRow () {
+                playlist = !is_remote && playlist.can_edit ? playlist : null
+            };
             row.bind (song);
             tracks.append (row);
         }

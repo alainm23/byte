@@ -10,6 +10,8 @@ public class Byte.Widgets.SongRow : Gtk.Box {
     public bool go_to_artist { get; set; default = true; }
     public bool go_to_album { get; set; default = true; }
 
+    public Objects.Playlist? playlist { get; set; default = null; }
+
     private Gtk.Label title_label;
     private Gtk.Label subtitle_label;
     private Gtk.Label duration_label;
@@ -168,6 +170,28 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         add_song_action (actions, "toggle-favorite", () => player.set_song_favorite (song, !is_favorite ()));
         add_song_action (actions, "add-to-library", () => player.add_to_library (song));
         add_song_action (actions, "remove-from-library", confirm_remove);
+        add_song_action (actions, "remove-from-playlist", () => {
+            if (playlist != null) {
+                player.remove_from_playlist (song, playlist);
+            }
+        });
+        add_song_action (actions, "copy-link", () => {
+            string? link = player.song_link (song);
+            if (link != null) {
+                get_clipboard ().set_text (link);
+                player.info (_("Link Copied"));
+            }
+        });
+
+        var add_to_playlist_action = new SimpleAction ("add-to-playlist", VariantType.STRING);
+        add_to_playlist_action.activate.connect ((parameter) => {
+            var playlist = Services.Database.get_default ().get_playlist (parameter.get_string ());
+            if (song != null && playlist != null) {
+                add_to_playlist.begin (song, playlist);
+            }
+        });
+        actions.add_action (add_to_playlist_action);
+
         add_song_action (actions, "go-artist", () => {
             activate_action_variant ("win.show-artist", new Variant.string (song.artist));
         });
@@ -203,6 +227,18 @@ public class Byte.Widgets.SongRow : Gtk.Box {
         if (signed_in) {
             library_section.append (is_favorite () ? _("Remove from Favorites") : _("Favorite"),
                 "song.toggle-favorite");
+
+            var playlists = Services.Database.get_default ().get_editable_playlists ();
+            if (playlists.length > 0) {
+                var playlists_menu = new GLib.Menu ();
+                foreach (var playlist in playlists) {
+                    var item = new GLib.MenuItem (playlist.name, null);
+                    item.set_action_and_target_value ("song.add-to-playlist", new Variant.string (playlist.id));
+                    playlists_menu.append_item (item);
+                }
+
+                library_section.append_submenu (_("Add to Playlist"), playlists_menu);
+            }
         }
 
         var go_section = new GLib.Menu ();
@@ -222,13 +258,49 @@ public class Byte.Widgets.SongRow : Gtk.Box {
             menu.append_section (null, go_section);
         }
 
+        if (player.song_link (song) != null) {
+            var share_section = new GLib.Menu ();
+            share_section.append (_("Copy Link"), "song.copy-link");
+            menu.append_section (null, share_section);
+        }
+
+        var remove_section = new GLib.Menu ();
+        if (signed_in && playlist != null) {
+            remove_section.append (_("Remove from Playlist"), "song.remove-from-playlist");
+        }
         if (signed_in && song.id.has_prefix ("i.")) {
-            var remove_section = new GLib.Menu ();
             remove_section.append (_("Remove from Library"), "song.remove-from-library");
+        }
+        if (remove_section.get_n_items () > 0) {
             menu.append_section (null, remove_section);
         }
 
         return menu;
+    }
+
+    private async void add_to_playlist (Objects.Song target, Objects.Playlist playlist) {
+        if (!yield player.playlist_contains (target, playlist)) {
+            player.add_to_playlist (target, playlist);
+            return;
+        }
+
+        var dialog = new Adw.AlertDialog (
+            _("Already in Playlist"),
+            _("“%s” is already in “%s”. Add it again?").printf (target.title, playlist.name)
+        );
+        dialog.add_response ("skip", _("Skip"));
+        dialog.add_response ("add", _("Add Anyway"));
+        dialog.set_response_appearance ("add", Adw.ResponseAppearance.SUGGESTED);
+        dialog.default_response = "skip";
+        dialog.close_response = "skip";
+
+        dialog.response.connect ((response) => {
+            if (response == "add") {
+                player.add_to_playlist (target, playlist);
+            }
+        });
+
+        dialog.present (this);
     }
 
     private void confirm_remove () {

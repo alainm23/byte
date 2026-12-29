@@ -317,6 +317,93 @@ public class Byte.Services.Player : Object {
         });
     }
 
+    public void add_to_playlist (Objects.Song song, Objects.Playlist playlist) {
+        engine.add_to_playlist.begin (playlist.id, song.id, (obj, res) => {
+            try {
+                engine.add_to_playlist.end (res);
+                info (_("Added to “%s”").printf (playlist.name));
+            } catch (Error e) {
+                warning ("Adding %s to %s failed: %s", song.title, playlist.name, e.message);
+                error (_("Could not add to the playlist"));
+            }
+        });
+    }
+
+    public async bool playlist_contains (Objects.Song song, Objects.Playlist playlist) {
+        foreach (var track in yield refresh_playlist (playlist)) {
+            if (same_song (track, song)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public void remove_from_playlist (Objects.Song song, Objects.Playlist playlist) {
+        engine.remove_from_playlist.begin (playlist.id, song.id, (obj, res) => {
+            try {
+                engine.remove_from_playlist.end (res);
+                info (_("Removed from “%s”").printf (playlist.name));
+                refresh_playlist.begin (playlist);
+            } catch (Error e) {
+                warning ("Removing %s from %s failed: %s", song.title, playlist.name, e.message);
+                error (_("Could not remove from the playlist"));
+            }
+        });
+    }
+
+    private async GenericArray<Objects.Song> refresh_playlist (Objects.Playlist playlist) {
+        var database = Services.Database.get_default ();
+        GenericArray<Objects.Song> tracks;
+
+        try {
+            var items = yield engine.fetch_playlist_tracks (playlist.id);
+            tracks = new GenericArray<Objects.Song> ();
+            int position = 0;
+            foreach (var element in items.get_elements ()) {
+                if (element.get_node_type () != Json.NodeType.OBJECT) {
+                    continue;
+                }
+
+                var track = Objects.Song.from_json (element.get_object (), position);
+                if (track != null) {
+                    tracks.add (track);
+                    position++;
+                }
+            }
+
+            database.replace_playlist_tracks (playlist.id, tracks);
+        } catch (Error e) {
+            warning ("Reading %s failed: %s", playlist.name, e.message);
+            tracks = database.get_playlist_songs (playlist.id);
+        }
+
+        return tracks;
+    }
+
+    private static bool same_song (Objects.Song a, Objects.Song b) {
+        if (a.id == b.id) {
+            return true;
+        }
+
+        string? a_catalog = a.catalog_id ?? (a.id.has_prefix ("i.") ? null : a.id);
+        string? b_catalog = b.catalog_id ?? (b.id.has_prefix ("i.") ? null : b.id);
+        return a_catalog != null && a_catalog == b_catalog;
+    }
+
+    public string? song_link (Objects.Song song) {
+        string? catalog_id = song.catalog_id;
+        if (catalog_id == null && !song.id.has_prefix ("i.")) {
+            catalog_id = song.id;
+        }
+
+        if (catalog_id == null) {
+            return null;
+        }
+
+        return "https://music.apple.com/%s/song/%s".printf (engine.storefront, catalog_id);
+    }
+
     public void add_to_library (Objects.Song song) {
         string catalog_id = song.catalog_id ?? song.id;
 
