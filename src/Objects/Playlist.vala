@@ -10,7 +10,6 @@ public class Byte.Objects.Playlist : Object {
     public string? artwork_url { get; set; default = null; }
     public string? date_added { get; set; default = null; }
     public int position { get; set; default = 0; }
-    // Playlists made by Apple or shared by others are read-only.
     public bool can_edit { get; set; default = false; }
 
     public static Playlist? from_json (Json.Object json, int position) {
