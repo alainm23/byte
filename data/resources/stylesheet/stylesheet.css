@@ -176,3 +176,20 @@ button.chip:checked {
     color: @accent_fg_color;
     background-color: @accent_bg_color;
 }
+
+popover.song-menu > contents {
+    padding: 6px;
+}
+
+button.menu-item {
+    padding: 6px 10px;
+    font-weight: normal;
+}
+
+button.menu-item-danger {
+    color: @error_color;
+}
+
+button.menu-item-danger:hover {
+    background-color: alpha(@error_color, 0.15);
+}

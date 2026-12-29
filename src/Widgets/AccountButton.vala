@@ -24,14 +24,16 @@ public class Byte.Widgets.AccountButton : Adw.Bin {
         name_label = new Gtk.Label (null) {
             halign = Gtk.Align.START,
             xalign = 0,
-            ellipsize = Pango.EllipsizeMode.END
+            ellipsize = Pango.EllipsizeMode.END,
+            max_width_chars = 24
         };
         name_label.add_css_class ("heading");
 
         detail_label = new Gtk.Label (null) {
             halign = Gtk.Align.START,
             xalign = 0,
-            ellipsize = Pango.EllipsizeMode.END
+            ellipsize = Pango.EllipsizeMode.END,
+            max_width_chars = 24
         };
         detail_label.add_css_class ("caption");
         detail_label.add_css_class ("dim-label");

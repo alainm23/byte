@@ -26,6 +26,9 @@ public class Byte.Services.Player : Object {
     public double position { get; private set; default = 0; }
     public double duration { get; private set; default = 0; }
 
+    // Set when the queue starts from a playlist; the full player offers removing the song from it.
+    public Objects.Playlist? source_playlist { get; private set; default = null; }
+
     public signal void error (string message);
     public signal void info (string message);
     public signal void seeked (double position);
@@ -56,6 +59,7 @@ public class Byte.Services.Player : Object {
             if (engine.state != Byte.EngineState.READY && engine.state != Byte.EngineState.SIGNED_OUT) {
                 current_id = null;
                 current_catalog_id = null;
+                source_playlist = null;
                 queue.remove_all ();
                 has_track = false;
                 playing = false;
@@ -64,22 +68,24 @@ public class Byte.Services.Player : Object {
         });
     }
 
-    public void play_from (ListModel songs, uint position) {
+    public void play_from (ListModel songs, uint position, Objects.Playlist? playlist = null) {
         if (position >= songs.get_n_items ()) {
             return;
         }
 
+        source_playlist = playlist;
+
         start (shuffle ? shuffled_queue (songs, position) : ordered_queue (songs, position));
     }
 
-    public void play_all (ListModel songs, bool shuffled) {
+    public void play_all (ListModel songs, bool shuffled, Objects.Playlist? playlist = null) {
         uint count = songs.get_n_items ();
         if (count == 0) {
             return;
         }
 
         shuffle = shuffled;
-        play_from (songs, shuffled ? (uint) Random.int_range (0, (int32) count) : 0);
+        play_from (songs, shuffled ? (uint) Random.int_range (0, (int32) count) : 0, playlist);
     }
 
     private static GenericArray<Objects.Song> ordered_queue (ListModel songs, uint position) {
@@ -207,6 +213,7 @@ public class Byte.Services.Player : Object {
     }
 
     public void play_item (Objects.MediaItem item) {
+        source_playlist = null;
         current_id = null;
         current_catalog_id = null;
         title = item.title;
@@ -381,7 +388,7 @@ public class Byte.Services.Player : Object {
         return tracks;
     }
 
-    private static bool same_song (Objects.Song a, Objects.Song b) {
+    public static bool same_song (Objects.Song a, Objects.Song b) {
         if (a.id == b.id) {
             return true;
         }
