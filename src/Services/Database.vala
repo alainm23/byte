@@ -119,6 +119,7 @@ public class Byte.Services.Database : Object {
     private void patch_database () {
         add_column ("Songs", "release_date", "TEXT");
         add_column ("Songs", "favorite", "INTEGER DEFAULT 0");
+        add_column ("Playlists", "can_edit", "INTEGER DEFAULT 0");
     }
 
     private void add_column (string table, string column, string type) {
@@ -481,6 +482,10 @@ public class Byte.Services.Database : Object {
         return query_playlists ("ORDER BY name COLLATE NOCASE", null);
     }
 
+    public GenericArray<Objects.Playlist> get_editable_playlists () {
+        return query_playlists ("WHERE can_edit = 1 ORDER BY name COLLATE NOCASE", null);
+    }
+
     public Objects.Playlist? get_playlist (string id) {
         var playlists = query_playlists ("WHERE id = $id", id);
         return playlists.length > 0 ? playlists[0] : null;
@@ -494,7 +499,7 @@ public class Byte.Services.Database : Object {
 
         Sqlite.Statement stmt;
 
-        sql = "SELECT id, name, description, artwork_url, date_added, position FROM Playlists %s;".printf (clause);
+        sql = "SELECT id, name, description, artwork_url, date_added, position, can_edit FROM Playlists %s;".printf (clause);
 
         db.prepare_v2 (sql, sql.length, out stmt);
         set_parameter_str (stmt, "$id", id);
@@ -507,6 +512,7 @@ public class Byte.Services.Database : Object {
             playlist.artwork_url = stmt.column_text (3);
             playlist.date_added = stmt.column_text (4);
             playlist.position = stmt.column_int (5);
+            playlist.can_edit = stmt.column_int (6) == 1;
             return_value.add (playlist);
         }
 
@@ -538,8 +544,8 @@ public class Byte.Services.Database : Object {
         db.exec ("DELETE FROM Playlists;", null, out errormsg);
 
         sql = """
-            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position)
-            VALUES ($id, $name, $description, $artwork_url, $date_added, $position);
+            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit)
+            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit);
         """;
 
         db.prepare_v2 (sql, sql.length, out stmt);
@@ -551,6 +557,7 @@ public class Byte.Services.Database : Object {
             set_parameter_str (stmt, "$artwork_url", playlist.artwork_url);
             set_parameter_str (stmt, "$date_added", playlist.date_added);
             set_parameter_int (stmt, "$position", playlist.position);
+            set_parameter_int (stmt, "$can_edit", playlist.can_edit ? 1 : 0);
 
             if (stmt.step () != Sqlite.DONE) {
                 warning ("Error: %d: %s", db.errcode (), db.errmsg ());

@@ -19,6 +19,7 @@ public class Byte.Engine : Object {
     public EngineState state { get; private set; default = EngineState.STARTING; }
     public string? error_message { get; private set; default = null; }
     public string? account_name { get; private set; default = null; }
+    public string storefront { get; private set; default = "us"; }
     public string? account_avatar_url { get; private set; default = null; }
 
     public signal void bridge_event (string name, Json.Object? data);
@@ -104,6 +105,7 @@ public class Byte.Engine : Object {
         error_message = null;
         try {
             var status = yield open (false);
+            storefront = status.get_string_member_with_default ("storefront", "us");
             state = status.get_boolean_member ("authorized") ? EngineState.READY : EngineState.SIGNED_OUT;
         } catch (Error e) {
             yield close_chrome ();
@@ -358,6 +360,18 @@ public class Byte.Engine : Object {
         }
 
         return lyrics.get_string_member ("ttml");
+    }
+
+    public async void add_to_playlist (string playlist_id, string song_id) throws Error {
+        yield run_bridge ("window.__byteBridge.addToPlaylist(%s, %s)".printf (
+            to_js_string (playlist_id), to_js_string (song_id)
+        ));
+    }
+
+    public async void remove_from_playlist (string playlist_id, string song_id) throws Error {
+        yield run_bridge ("window.__byteBridge.removeFromPlaylist(%s, %s)".printf (
+            to_js_string (playlist_id), to_js_string (song_id)
+        ));
     }
 
     public async void add_song (string catalog_id) throws Error {

@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 32;
+  const VERSION = 34;
 
   // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
   // and the song stalls with the whole track buffered. Byte never plays videos itself.
@@ -227,6 +227,30 @@ namespace Byte {
       if (!mk) throw new Error('MusicKit is not ready');
       const response = await apiRequest(mk, '/v1/me/library?ids[songs]=' + encodeURIComponent(id), 'POST');
       if (!response.ok) throw new Error('Adding to the library failed: HTTP ' + response.status);
+      return true;
+    },
+
+    // Library songs are i.xxx; anything else is a catalog song.
+    async addToPlaylist(playlistId, songId) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const type = songId.startsWith('i.') ? 'library-songs' : 'songs';
+      const response = await apiRequest(mk,
+        '/v1/me/library/playlists/' + encodeURIComponent(playlistId) + '/tracks', 'POST',
+        { data: [{ id: songId, type }] });
+      if (!response.ok) throw new Error('Adding to the playlist failed: HTTP ' + response.status);
+      return true;
+    },
+
+    // The public API documents no way to remove tracks, so this endpoint is unverified; the
+    // HTTP status is reported to tell whether Apple accepts it.
+    async removeFromPlaylist(playlistId, songId) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk,
+        '/v1/me/library/playlists/' + encodeURIComponent(playlistId) + '/tracks?ids[library-songs]='
+          + encodeURIComponent(songId) + '&mode=all', 'DELETE');
+      if (!response.ok) throw new Error('Removing from the playlist failed: HTTP ' + response.status);
       return true;
     },
 
