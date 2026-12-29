@@ -61,6 +61,17 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="1.0.1" date="2026-12-28" urgency="low">
+      <description translate="no">
+        <p>Byte 1.0.1 brings playlist editing to the song menu.</p>
+        <ul>
+          <li>Add to Playlist, with a warning when the song is already in it</li>
+          <li>Remove from Playlist on your own playlists</li>
+          <li>Copy Link to share a song</li>
+          <li>Development builds install next to the stable app</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-28" urgency="medium">
       <description translate="no">
         <p>The first release of Byte, a small and fast Apple Music player for Linux.</p>
