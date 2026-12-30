@@ -120,6 +120,7 @@ public class Byte.Services.Database : Object {
         add_column ("Songs", "release_date", "TEXT");
         add_column ("Songs", "favorite", "INTEGER DEFAULT 0");
         add_column ("Playlists", "can_edit", "INTEGER DEFAULT 0");
+        add_column ("Playlists", "global_id", "TEXT");
     }
 
     private void add_column (string table, string column, string type) {
@@ -499,7 +500,8 @@ public class Byte.Services.Database : Object {
 
         Sqlite.Statement stmt;
 
-        sql = "SELECT id, name, description, artwork_url, date_added, position, can_edit FROM Playlists %s;".printf (clause);
+        sql = "SELECT id, name, description, artwork_url, date_added, position, can_edit, global_id FROM Playlists %s;"
+            .printf (clause);
 
         db.prepare_v2 (sql, sql.length, out stmt);
         set_parameter_str (stmt, "$id", id);
@@ -513,6 +515,7 @@ public class Byte.Services.Database : Object {
             playlist.date_added = stmt.column_text (4);
             playlist.position = stmt.column_int (5);
             playlist.can_edit = stmt.column_int (6) == 1;
+            playlist.global_id = stmt.column_text (7);
             return_value.add (playlist);
         }
 
@@ -540,8 +543,9 @@ public class Byte.Services.Database : Object {
 
         Sqlite.Statement stmt;
         sql = """
-            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit)
-            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit);
+            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit,
+                global_id)
+            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit, $global_id);
         """;
         db.prepare_v2 (sql, sql.length, out stmt);
         set_parameter_str (stmt, "$id", playlist.id);
@@ -551,10 +555,30 @@ public class Byte.Services.Database : Object {
         set_parameter_str (stmt, "$date_added", playlist.date_added);
         set_parameter_int (stmt, "$position", playlist.position);
         set_parameter_int (stmt, "$can_edit", playlist.can_edit ? 1 : 0);
+        set_parameter_str (stmt, "$global_id", playlist.global_id);
 
         if (stmt.step () != Sqlite.DONE) {
             warning ("Error: %d: %s", db.errcode (), db.errmsg ());
             return;
+        }
+
+        playlists_changed ();
+    }
+
+    public void remove_playlist (string id) {
+        if (!is_opened) {
+            return;
+        }
+
+        foreach (unowned string query in new string[] {
+            "DELETE FROM Playlists WHERE id = $id;",
+            "DELETE FROM PlaylistTracks WHERE playlist_id = $id;"
+        }) {
+            Sqlite.Statement stmt;
+            sql = query;
+            db.prepare_v2 (sql, sql.length, out stmt);
+            set_parameter_str (stmt, "$id", id);
+            stmt.step ();
         }
 
         playlists_changed ();
@@ -571,8 +595,9 @@ public class Byte.Services.Database : Object {
         db.exec ("DELETE FROM Playlists;", null, out errormsg);
 
         sql = """
-            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit)
-            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit);
+            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit,
+                global_id)
+            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit, $global_id);
         """;
 
         db.prepare_v2 (sql, sql.length, out stmt);
@@ -585,6 +610,7 @@ public class Byte.Services.Database : Object {
             set_parameter_str (stmt, "$date_added", playlist.date_added);
             set_parameter_int (stmt, "$position", playlist.position);
             set_parameter_int (stmt, "$can_edit", playlist.can_edit ? 1 : 0);
+            set_parameter_str (stmt, "$global_id", playlist.global_id);
 
             if (stmt.step () != Sqlite.DONE) {
                 warning ("Error: %d: %s", db.errcode (), db.errmsg ());

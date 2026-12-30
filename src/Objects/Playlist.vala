@@ -11,6 +11,7 @@ public class Byte.Objects.Playlist : Object {
     public string? date_added { get; set; default = null; }
     public int position { get; set; default = 0; }
     public bool can_edit { get; set; default = false; }
+    public string? global_id { get; set; default = null; }
 
     private string? _search_key = null;
     public string search_key {
@@ -45,6 +46,11 @@ public class Byte.Objects.Playlist : Object {
         var artwork = get_object (attributes, "artwork");
         if (artwork != null) {
             playlist.artwork_url = get_string (artwork, "url");
+        }
+
+        var play_params = get_object (attributes, "playParams");
+        if (play_params != null) {
+            playlist.global_id = get_string (play_params, "globalId");
         }
 
         return playlist;

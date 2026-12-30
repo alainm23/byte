@@ -5,6 +5,7 @@
 
 public class Byte.Dialogs.NewPlaylist : Adw.Dialog {
     public Objects.Song? song { get; construct; default = null; }
+    public Objects.Playlist? playlist { get; construct; default = null; }
 
     private Adw.EntryRow name_row;
     private Adw.EntryRow description_row;
@@ -16,8 +17,12 @@ public class Byte.Dialogs.NewPlaylist : Adw.Dialog {
         Object (song: song);
     }
 
+    public NewPlaylist.edit (Objects.Playlist playlist) {
+        Object (playlist: playlist);
+    }
+
     construct {
-        title = _("New Playlist");
+        title = playlist != null ? _("Edit Playlist") : _("New Playlist");
         content_width = 360;
 
         name_row = new Adw.EntryRow () {
@@ -40,7 +45,12 @@ public class Byte.Dialogs.NewPlaylist : Adw.Dialog {
         };
         content_box.append (group);
 
-        if (song != null) {
+        if (playlist != null) {
+            name_row.text = playlist.name;
+            description_row.text = playlist.description ?? "";
+        }
+
+        if (song != null && playlist == null) {
             add_song_row = new Adw.SwitchRow () {
                 title = _("Add “%s”").printf (song.title),
                 active = true
@@ -52,13 +62,13 @@ public class Byte.Dialogs.NewPlaylist : Adw.Dialog {
         }
 
         create_stack = new Gtk.Stack ();
-        create_stack.add_named (new Gtk.Label (_("Create")), "label");
+        create_stack.add_named (new Gtk.Label (playlist != null ? _("Save") : _("Create")), "label");
         create_stack.add_named (new Adw.Spinner (), "spinner");
 
         create_button = new Gtk.Button () {
             child = create_stack,
             hexpand = true,
-            sensitive = false
+            sensitive = playlist_name () != ""
         };
         create_button.add_css_class ("pill");
         create_button.add_css_class ("suggested-action");
@@ -94,13 +104,18 @@ public class Byte.Dialogs.NewPlaylist : Adw.Dialog {
         description_row.sensitive = false;
         create_stack.visible_child_name = "spinner";
 
-        var with_song = add_song_row != null && add_song_row.active ? song : null;
-        var playlist = yield Services.Player.get_default ().create_playlist (
-            playlist_name (), description_row.text.strip (), with_song
-        );
-
+        var player = Services.Player.get_default ();
         if (playlist != null) {
-            activate_action_variant ("win.show-playlist", new Variant.string (playlist.id));
+            yield player.update_playlist (playlist, playlist_name (), description_row.text.strip ());
+            close ();
+            return;
+        }
+
+        var with_song = add_song_row != null && add_song_row.active ? song : null;
+        var created = yield player.create_playlist (playlist_name (), description_row.text.strip (), with_song);
+
+        if (created != null) {
+            activate_action_variant ("win.show-playlist", new Variant.string (created.id));
         }
 
         close ();

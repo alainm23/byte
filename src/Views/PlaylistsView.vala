@@ -25,8 +25,14 @@ public class Byte.PlaylistsView : Adw.Bin {
     private string sort_by = "name";
     private bool descending = false;
     private bool only_editable = false;
+    private Widgets.PlaylistMenu playlist_menu;
 
     construct {
+        playlist_menu = new Widgets.PlaylistMenu ();
+        playlist_menu.attach (this);
+        playlist_menu.popover.halign = Gtk.Align.START;
+        playlist_menu.popover.set_parent (this);
+
         store = new GLib.ListStore (typeof (Objects.Playlist));
         filter = new Gtk.CustomFilter ((item) => matches ((Objects.Playlist) item));
         sorter = new Gtk.CustomSorter ((a, b) => compare ((Objects.Playlist) a, (Objects.Playlist) b));
@@ -37,6 +43,18 @@ public class Byte.PlaylistsView : Adw.Bin {
             var cell = new Widgets.AlbumCell (artwork_size);
             cells.add (cell);
             ((Gtk.ListItem) object).child = cell;
+
+            var secondary_click = new Gtk.GestureClick () {
+                button = Gdk.BUTTON_SECONDARY
+            };
+            secondary_click.pressed.connect ((n_press, x, y) => show_menu (cell, x, y));
+            cell.add_controller (secondary_click);
+
+            var long_press = new Gtk.GestureLongPress () {
+                touch_only = true
+            };
+            long_press.pressed.connect ((x, y) => show_menu (cell, x, y));
+            cell.add_controller (long_press);
         });
         factory.teardown.connect ((object) => {
             cells.remove ((Widgets.AlbumCell) ((Gtk.ListItem) object).child);
@@ -44,6 +62,7 @@ public class Byte.PlaylistsView : Adw.Bin {
         factory.bind.connect ((object) => {
             var list_item = (Gtk.ListItem) object;
             var playlist = (Objects.Playlist) list_item.item;
+            list_item.child.set_data<Objects.Playlist> ("playlist", playlist);
             ((Widgets.AlbumCell) list_item.child).set_content (
                 playlist.name, playlist.can_edit ? _("Made by You") : _("Playlist"), playlist.artwork_url
             );
@@ -146,6 +165,36 @@ public class Byte.PlaylistsView : Adw.Bin {
 
         Services.Database.get_default ().playlists_changed.connect (reload);
         reload ();
+    }
+
+    private void show_menu (Widgets.AlbumCell cell, double x, double y) {
+        var playlist = cell.get_data<Objects.Playlist> ("playlist");
+        if (playlist == null) {
+            return;
+        }
+
+        if (!playlist.can_edit && Services.Player.get_default ().playlist_link (playlist) == null) {
+            return;
+        }
+
+        Graphene.Point point;
+        if (!cell.compute_point (this, Graphene.Point () { x = (float) x, y = (float) y }, out point)) {
+            return;
+        }
+
+        playlist_menu.playlist = playlist;
+        playlist_menu.popover.set_pointing_to (Gdk.Rectangle () {
+            x = (int) point.x, y = (int) point.y, width = 1, height = 1
+        });
+        playlist_menu.popover.popup ();
+    }
+
+    public override void dispose () {
+        if (playlist_menu != null && playlist_menu.popover.get_parent () == this) {
+            playlist_menu.popover.unparent ();
+        }
+
+        base.dispose ();
     }
 
     private void update_columns () {

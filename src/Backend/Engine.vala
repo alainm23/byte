@@ -370,6 +370,16 @@ public class Byte.Engine : Object {
         return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
     }
 
+    public async void update_playlist (string id, string name, string description) throws Error {
+        yield run_bridge ("window.__byteBridge.updatePlaylist(%s, %s, %s)".printf (
+            to_js_string (id), to_js_string (name), to_js_string (description)
+        ));
+    }
+
+    public async void delete_playlist (string id) throws Error {
+        yield run_bridge ("window.__byteBridge.deletePlaylist(%s)".printf (to_js_string (id)));
+    }
+
     public async void add_to_playlist (string playlist_id, string song_id) throws Error {
         yield run_bridge ("window.__byteBridge.addToPlaylist(%s, %s)".printf (
             to_js_string (playlist_id), to_js_string (song_id)
