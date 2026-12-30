@@ -49,6 +49,17 @@ Because Byte depends on how `music.apple.com` works, changes on Apple's side can
 
 ## Installation
 
+### Nightly Flatpak repository
+
+Every change merged into `master` is built and published to a Flatpak repository. Add it once and Byte updates with the rest of your Flatpak apps:
+
+```bash
+flatpak remote-add --user --if-not-exists byte-nightly https://alainm23.github.io/byte/index.flatpakrepo
+flatpak install --user byte-nightly io.github.alainm23.byte.Devel
+```
+
+Nightly builds install as `io.github.alainm23.byte.Devel` and may be less stable than releases.
+
 ### Flatpak bundle
 
 Download `byte-x86_64.flatpak` from the [latest release](https://github.com/alainm23/byte/releases/latest) and install it:
