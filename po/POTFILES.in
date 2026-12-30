@@ -5,6 +5,7 @@ data/io.github.alainm23.byte.metainfo.xml.in
 data/io.github.alainm23.byte.gschema.xml
 src/Backend/Engine.vala
 src/MainWindow.vala
+src/Dialogs/NewPlaylist.vala
 src/Objects/Album.vala
 src/Objects/Artist.vala
 src/Services/Player.vala

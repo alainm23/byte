@@ -324,6 +324,37 @@ public class Byte.Services.Player : Object {
         });
     }
 
+    // Apple's library list can lag behind the new playlist for a while, so the playlist from the
+    // create response is saved right away instead of waiting for the next sync to return it.
+    public async Objects.Playlist? create_playlist (string name, string description, Objects.Song? song) {
+        Json.Object? created;
+        try {
+            created = yield engine.create_playlist (name, description, song != null ? song.id : null);
+        } catch (Error e) {
+            warning ("Creating the playlist %s failed: %s", name, e.message);
+            error (_("Could not create the playlist"));
+            return null;
+        }
+
+        var database = Services.Database.get_default ();
+        var playlist = created != null ? Objects.Playlist.from_json (created, database.get_playlists ().length) : null;
+        if (playlist == null) {
+            warning ("Unexpected create playlist response for %s", name);
+            error (_("Could not create the playlist"));
+            return null;
+        }
+
+        if (playlist.name == "") {
+            playlist.name = name;
+        }
+        playlist.can_edit = true;
+        playlist.date_added = playlist.date_added ?? new DateTime.now_utc ().format_iso8601 ();
+        database.add_playlist (playlist);
+
+        info (_("Playlist Created"));
+        return playlist;
+    }
+
     public void add_to_playlist (Objects.Song song, Objects.Playlist playlist) {
         engine.add_to_playlist.begin (playlist.id, song.id, (obj, res) => {
             try {

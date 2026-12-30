@@ -73,6 +73,10 @@ public class Byte.Widgets.CollectionBar : Adw.Bin {
         actions.append (widget);
     }
 
+    public void prepend_action (Gtk.Widget widget) {
+        actions.insert_child_after (widget, count_label);
+    }
+
     public void open_search () {
         stack.visible_child_name = "search";
         entry.grab_focus ();

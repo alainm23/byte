@@ -94,14 +94,30 @@ public class Byte.PlaylistsView : Adw.Bin {
         bar.entry.search_changed.connect (update_filter);
         bar.add_action (sort_button);
 
+        var new_button = new Gtk.Button.from_icon_name ("list-add-symbolic") {
+            tooltip_text = _("New Playlist"),
+            valign = Gtk.Align.CENTER
+        };
+        new_button.add_css_class ("flat");
+        new_button.add_css_class ("circular");
+        new_button.clicked.connect (() => new Dialogs.NewPlaylist ().present (this));
+        bar.prepend_action (new_button);
+
         var list_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
         list_box.append (bar);
         list_box.append (results_stack);
 
+        var empty_new_button = new Widgets.PillButton ("list-add-symbolic", _("New Playlist")) {
+            halign = Gtk.Align.CENTER
+        };
+        empty_new_button.add_css_class ("suggested-action");
+        empty_new_button.clicked.connect (() => new Dialogs.NewPlaylist ().present (this));
+
         var empty_page = new Adw.StatusPage () {
             icon_name = "view-list-bullet-symbolic",
             title = _("No Playlists Yet"),
-            description = _("Your Apple Music playlists will appear here.")
+            description = _("Your Apple Music playlists will appear here."),
+            child = empty_new_button
         };
         empty_page.add_css_class ("compact");
 
