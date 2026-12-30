@@ -68,6 +68,26 @@
       <default>'date-added'</default>
       <summary>Albums sort field</summary>
     </key>
+    <key name="playlist-songs-sort-by" type="s">
+      <choices>
+        <choice value="playlist-order"/>
+        <choice value="title"/>
+        <choice value="artist"/>
+        <choice value="album"/>
+        <choice value="release-date"/>
+        <choice value="date-added"/>
+      </choices>
+      <default>'playlist-order'</default>
+      <summary>Playlist songs sort field</summary>
+    </key>
+    <key name="playlist-songs-sort-order" type="s">
+      <choices>
+        <choice value="ascending"/>
+        <choice value="descending"/>
+      </choices>
+      <default>'ascending'</default>
+      <summary>Playlist songs sort order</summary>
+    </key>
     <key name="playlists-sort-by" type="s">
       <choices>
         <choice value="date-added"/>

@@ -193,3 +193,13 @@ button.menu-item-danger {
 button.menu-item-danger:hover {
     background-color: alpha(@error_color, 0.15);
 }
+
+list.menu-picker-list {
+    background: none;
+    margin-left: 24px;
+}
+
+list.menu-picker-list > row {
+    padding: 2px 6px;
+    border-radius: 6px;
+}

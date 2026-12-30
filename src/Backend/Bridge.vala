@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 36;
+  const VERSION = 37;
 
   // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
   // and the song stalls with the whole track buffered. Byte never plays videos itself.
@@ -242,6 +242,23 @@ namespace Byte {
       if (!response.ok) throw new Error('Creating the playlist failed: HTTP ' + response.status);
       const result = await response.json();
       return (result && result.data && result.data[0]) || null;
+    },
+
+    async updatePlaylist(id, name, description) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk, '/v1/me/library/playlists/' + encodeURIComponent(id), 'PATCH',
+        { attributes: { name, description } });
+      if (!response.ok) throw new Error('Updating the playlist failed: HTTP ' + response.status);
+      return true;
+    },
+
+    async deletePlaylist(id) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const response = await apiRequest(mk, '/v1/me/library/playlists/' + encodeURIComponent(id), 'DELETE');
+      if (!response.ok) throw new Error('Deleting the playlist failed: HTTP ' + response.status);
+      return true;
     },
 
     // Library songs are i.xxx; anything else is a catalog song.

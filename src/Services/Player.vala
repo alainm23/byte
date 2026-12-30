@@ -353,6 +353,41 @@ public class Byte.Services.Player : Object {
         return playlist;
     }
 
+    public async bool update_playlist (Objects.Playlist playlist, string name, string description) {
+        try {
+            yield engine.update_playlist (playlist.id, name, description);
+        } catch (Error e) {
+            warning ("Updating the playlist %s failed: %s", playlist.name, e.message);
+            error (_("Could not save the playlist"));
+            return false;
+        }
+
+        playlist.name = name;
+        playlist.description = description != "" ? description : null;
+        Services.Database.get_default ().add_playlist (playlist);
+
+        info (_("Playlist Saved"));
+        return true;
+    }
+
+    public async bool delete_playlist (Objects.Playlist playlist) {
+        try {
+            yield engine.delete_playlist (playlist.id);
+        } catch (Error e) {
+            warning ("Deleting the playlist %s failed: %s", playlist.name, e.message);
+            error (_("Could not delete the playlist"));
+            return false;
+        }
+
+        if (source_playlist != null && source_playlist.id == playlist.id) {
+            source_playlist = null;
+        }
+        Services.Database.get_default ().remove_playlist (playlist.id);
+
+        info (_("Playlist Deleted"));
+        return true;
+    }
+
     public void add_to_playlist (Objects.Song song, Objects.Playlist playlist) {
         engine.add_to_playlist.begin (playlist.id, song.id, (obj, res) => {
             try {
@@ -427,6 +462,21 @@ public class Byte.Services.Player : Object {
         return a_catalog != null && a_catalog == b_catalog;
     }
 
+    // Library playlists only have a page when shared to the profile; catalog ones always do.
+    public string? playlist_link (Objects.Playlist playlist) {
+        string? catalog_id = playlist.global_id;
+        if (catalog_id == null && playlist.id.has_prefix ("pl.")) {
+            catalog_id = playlist.id;
+        }
+
+        if (catalog_id == null) {
+            return null;
+        }
+
+        return "https://music.apple.com/%s/playlist/%s".printf (engine.storefront, catalog_id);
+    }
+
+    // Uploaded songs have no catalog page.
     public string? song_link (Objects.Song song) {
         string? catalog_id = song.catalog_id;
         if (catalog_id == null && !song.id.has_prefix ("i.")) {
