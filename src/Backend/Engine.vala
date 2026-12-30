@@ -16,6 +16,8 @@ public enum Byte.EngineState {
  * The session lives in the Chrome profile; MusicKit.isAuthorized is the source of truth.
  */
 public class Byte.Engine : Object {
+    public const uint STARTUP_WAIT_SECONDS = 60;
+
     public EngineState state { get; private set; default = EngineState.STARTING; }
     public string? error_message { get; private set; default = null; }
     public string? account_name { get; private set; default = null; }
@@ -421,7 +423,47 @@ public class Byte.Engine : Object {
         yield run_bridge ("window.__byteBridge.control(%s)".printf (action_json));
     }
 
+    public async void wait_until_connected (uint timeout_seconds = STARTUP_WAIT_SECONDS) {
+        if (state != EngineState.STARTING) {
+            return;
+        }
+
+        SourceFunc callback = wait_until_connected.callback;
+        bool done = false;
+        uint timer = 0;
+
+        ulong handler = notify["state"].connect (() => {
+            if (state == EngineState.STARTING || done) {
+                return;
+            }
+
+            done = true;
+            Idle.add (() => {
+                callback ();
+                return Source.REMOVE;
+            });
+        });
+
+        timer = Timeout.add_seconds (timeout_seconds, () => {
+            timer = 0;
+            if (!done) {
+                done = true;
+                callback ();
+            }
+            return Source.REMOVE;
+        });
+
+        yield;
+
+        disconnect (handler);
+        if (timer != 0) {
+            Source.remove (timer);
+        }
+    }
+
     private async Json.Node? run_bridge (string expression, uint timeout_seconds = 15) throws Error {
+        yield wait_until_connected ();
+
         if ((state != EngineState.READY && state != EngineState.SIGNED_OUT) || cdp == null) {
             throw new IOError.NOT_CONNECTED ("Apple Music is not connected");
         }

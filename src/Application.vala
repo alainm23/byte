@@ -78,6 +78,7 @@ public class Byte.Application : Adw.Application {
 
     private static void reset_all () {
         Services.Database.get_default ().clear_all ();
+        Services.Player.get_default ().clear_session ();
         Services.HomeFeed.get_default ().clear ();
         Byte.Engine.get_default ().delete_profile ();
 
