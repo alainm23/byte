@@ -324,8 +324,6 @@ public class Byte.Services.Player : Object {
         });
     }
 
-    // Apple's library list can lag behind the new playlist for a while, so the playlist from the
-    // create response is saved right away instead of waiting for the next sync to return it.
     public async Objects.Playlist? create_playlist (string name, string description, Objects.Song? song) {
         Json.Object? created;
         try {
