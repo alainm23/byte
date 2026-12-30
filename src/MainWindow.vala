@@ -149,6 +149,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
 
             closing = true;
             visible = false;
+            Services.Player.get_default ().save_session ();
             engine.shutdown.begin ((obj, res) => {
                 engine.shutdown.end (res);
                 close ();
@@ -471,6 +472,7 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
             }
 
             Services.Database.get_default ().clear_all ();
+            Services.Player.get_default ().clear_session ();
             Services.HomeFeed.get_default ().clear ();
             Byte.Application.settings.set_int64 ("last-synced", 0);
             engine.sign_out.begin ();

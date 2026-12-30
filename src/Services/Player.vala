@@ -29,6 +29,14 @@ public class Byte.Services.Player : Object {
     // Set when the queue starts from a playlist; the full player offers removing the song from it.
     public Objects.Playlist? source_playlist { get; private set; default = null; }
 
+    private uint play_serial = 0;
+
+    private GenericArray<Objects.Song>? session_queue = null;
+    private Objects.MediaItem? session_item = null;
+
+    private bool restored = false;
+    private double restored_position = 0;
+
     public signal void error (string message);
     public signal void info (string message);
     public signal void seeked (double position);
@@ -57,6 +65,7 @@ public class Byte.Services.Player : Object {
         engine.notify["state"].connect (() => {
             // Chrome restarts on every state but these, and the queue goes with it.
             if (engine.state != Byte.EngineState.READY && engine.state != Byte.EngineState.SIGNED_OUT) {
+                restored = false;
                 current_id = null;
                 current_catalog_id = null;
                 source_playlist = null;
@@ -66,6 +75,8 @@ public class Byte.Services.Player : Object {
                 loading = false;
             }
         });
+
+        restore_session ();
     }
 
     public void play_from (ListModel songs, uint position, Objects.Playlist? playlist = null) {
@@ -123,7 +134,11 @@ public class Byte.Services.Player : Object {
         return queue;
     }
 
-    private void start (GenericArray<Objects.Song> queue) {
+    private void start (GenericArray<Objects.Song> queue, double start_position = 0) {
+        restored = false;
+        session_queue = queue;
+        session_item = null;
+
         var song = queue[0];
         current_catalog_id = song.catalog_id;
         current_id = song.id;
@@ -137,24 +152,49 @@ public class Byte.Services.Player : Object {
         has_track = true;
         loading = true;
 
-        engine.play_songs.begin (queue, 0, (obj, res) => {
-            try {
-                engine.play_songs.end (res);
-                apply_repeat ();
-                refresh_queue ();
-            } catch (Error e) {
-                warning ("Playback failed: %s", e.message);
-                loading = false;
-                error (_("Could not play this song"));
+        play_queue.begin (queue, ++play_serial, start_position);
+    }
+
+    private async void play_queue (GenericArray<Objects.Song> queue, uint serial, double start_position) {
+        yield engine.wait_until_connected ();
+        if (serial != play_serial) {
+            return;
+        }
+
+        try {
+            yield engine.play_songs (queue, 0);
+            apply_repeat ();
+            refresh_queue ();
+
+            if (start_position > 0) {
+                yield engine.seek ((int) start_position);
             }
-        });
+        } catch (Error e) {
+            if (serial != play_serial) {
+                return;
+            }
+
+            warning ("Playback failed: %s", e.message);
+            loading = false;
+            error (_("Could not play this song"));
+        }
     }
 
     public void toggle () {
+        if (restored) {
+            resume_session ();
+            return;
+        }
+
         send_control ("toggle");
     }
 
     public void play () {
+        if (restored) {
+            resume_session ();
+            return;
+        }
+
         send_control ("play");
     }
 
@@ -163,10 +203,21 @@ public class Byte.Services.Player : Object {
     }
 
     public void next () {
+        if (restored) {
+            resume_session ();
+            return;
+        }
+
         send_control ("next");
     }
 
     public void previous () {
+        if (restored) {
+            restored_position = 0;
+            resume_session ();
+            return;
+        }
+
         send_control ("previous");
     }
 
@@ -202,6 +253,11 @@ public class Byte.Services.Player : Object {
         position = seconds.clamp (0, duration);
         seeked (position);
 
+        if (restored) {
+            restored_position = position;
+            return;
+        }
+
         engine.seek.begin ((int) position, (obj, res) => {
             try {
                 engine.seek.end (res);
@@ -213,6 +269,9 @@ public class Byte.Services.Player : Object {
     }
 
     public void play_item (Objects.MediaItem item) {
+        restored = false;
+        session_queue = null;
+        session_item = item;
         source_playlist = null;
         current_id = null;
         current_catalog_id = null;
@@ -225,17 +284,28 @@ public class Byte.Services.Player : Object {
         has_track = true;
         loading = true;
 
-        engine.play_item.begin (item.kind, item.id, (obj, res) => {
-            try {
-                engine.play_item.end (res);
-                apply_repeat ();
-                refresh_queue ();
-            } catch (Error e) {
-                warning ("Playback failed: %s", e.message);
-                loading = false;
-                error (_("Could not play this item"));
+        play_media_item.begin (item, ++play_serial);
+    }
+
+    private async void play_media_item (Objects.MediaItem item, uint serial) {
+        yield engine.wait_until_connected ();
+        if (serial != play_serial) {
+            return;
+        }
+
+        try {
+            yield engine.play_item (item.kind, item.id);
+            apply_repeat ();
+            refresh_queue ();
+        } catch (Error e) {
+            if (serial != play_serial) {
+                return;
             }
-        });
+
+            warning ("Playback failed: %s", e.message);
+            loading = false;
+            error (_("Could not play this item"));
+        }
     }
 
     private string? rating_id () {
@@ -604,6 +674,194 @@ public class Byte.Services.Player : Object {
                 error (_("Playback control failed"));
             }
         });
+    }
+
+    private static string session_path () {
+        return Path.build_filename (
+            Environment.get_user_cache_dir (), Byte.Config.APPLICATION_ID, "last-session.json"
+        );
+    }
+
+    public void save_session () {
+        var root = new Json.Object ();
+
+        if (has_track && session_queue != null && session_queue.length > 0) {
+            int index = 0;
+            for (int i = 0; i < session_queue.length; i++) {
+                if (is_current (session_queue[i])) {
+                    index = i;
+                    break;
+                }
+            }
+
+            var songs = new Json.Array ();
+            for (int i = index; i < session_queue.length; i++) {
+                songs.add_object_element (song_to_json (session_queue[i]));
+            }
+
+            root.set_string_member ("kind", "songs");
+            root.set_array_member ("songs", songs);
+            root.set_double_member ("position", position);
+            if (source_playlist != null) {
+                root.set_string_member ("playlist", source_playlist.id);
+            }
+        } else if (has_track && session_item != null) {
+            var item = new Json.Object ();
+            item.set_string_member ("id", session_item.id);
+            item.set_string_member ("kind", session_item.kind);
+            item.set_string_member ("title", session_item.title);
+            item.set_string_member ("subtitle", session_item.subtitle);
+            if (session_item.artwork_url != null) {
+                item.set_string_member ("artwork", session_item.artwork_url);
+            }
+
+            root.set_string_member ("kind", "item");
+            root.set_object_member ("item", item);
+        } else {
+            clear_session ();
+            return;
+        }
+
+        var node = new Json.Node (Json.NodeType.OBJECT);
+        node.set_object (root);
+        try {
+            DirUtils.create_with_parents (Path.get_dirname (session_path ()), 0700);
+            FileUtils.set_contents (session_path (), Json.to_string (node, false));
+        } catch (Error e) {
+            warning ("Could not save the playback session: %s", e.message);
+        }
+    }
+
+    public void clear_session () {
+        FileUtils.remove (session_path ());
+    }
+
+    private void restore_session () {
+        Json.Object root;
+        try {
+            string contents;
+            FileUtils.get_contents (session_path (), out contents);
+            var parser = new Json.Parser ();
+            parser.load_from_data (contents, -1);
+            if (parser.get_root () == null || parser.get_root ().get_node_type () != Json.NodeType.OBJECT) {
+                return;
+            }
+            root = parser.get_root ().get_object ();
+        } catch (Error e) {
+            return;
+        }
+
+        string kind = root.get_string_member_with_default ("kind", "");
+        if (kind == "songs" && root.has_member ("songs")) {
+            var songs = new GenericArray<Objects.Song> ();
+            foreach (var element in root.get_array_member ("songs").get_elements ()) {
+                if (element.get_node_type () == Json.NodeType.OBJECT) {
+                    songs.add (song_from_json (element.get_object ()));
+                }
+            }
+
+            if (songs.length == 0) {
+                return;
+            }
+
+            var song = songs[0];
+            session_queue = songs;
+            current_catalog_id = song.catalog_id;
+            current_id = song.id;
+            title = song.title;
+            artist = song.artist ?? "";
+            album = song.album ?? "";
+            artwork_url = song.artwork_url;
+            duration = song.duration_ms / 1000.0;
+            restored_position = root.get_double_member_with_default ("position", 0).clamp (0, duration);
+            position = restored_position;
+
+            string playlist_id = root.get_string_member_with_default ("playlist", "");
+            source_playlist = playlist_id != "" ? Services.Database.get_default ().get_playlist (playlist_id) : null;
+        } else if (kind == "item" && root.has_member ("item")) {
+            var json = root.get_object_member ("item");
+            session_item = new Objects.MediaItem () {
+                id = json.get_string_member_with_default ("id", ""),
+                kind = json.get_string_member_with_default ("kind", ""),
+                title = json.get_string_member_with_default ("title", ""),
+                subtitle = json.get_string_member_with_default ("subtitle", "")
+            };
+            string artwork = json.get_string_member_with_default ("artwork", "");
+            session_item.artwork_url = artwork != "" ? artwork : null;
+
+            if (session_item.id == "") {
+                session_item = null;
+                return;
+            }
+
+            title = session_item.title;
+            artist = session_item.subtitle;
+            album = "";
+            artwork_url = session_item.artwork_url;
+            duration = 0;
+            position = 0;
+            restored_position = 0;
+        } else {
+            return;
+        }
+
+        playing = false;
+        loading = false;
+        has_track = true;
+        restored = true;
+    }
+
+    private void resume_session () {
+        restored = false;
+
+        if (session_queue != null && session_queue.length > 0) {
+            start (session_queue, restored_position);
+        } else if (session_item != null) {
+            play_item (session_item);
+        }
+    }
+
+    private static Json.Object song_to_json (Objects.Song song) {
+        var json = new Json.Object ();
+        json.set_string_member ("id", song.id);
+        json.set_string_member ("title", song.title);
+        json.set_int_member ("duration", song.duration_ms);
+        json.set_int_member ("track", song.track_number);
+        json.set_int_member ("disc", song.disc_number);
+
+        if (song.catalog_id != null) {
+            json.set_string_member ("catalog", song.catalog_id);
+        }
+        if (song.artist != null) {
+            json.set_string_member ("artist", song.artist);
+        }
+        if (song.album != null) {
+            json.set_string_member ("album", song.album);
+        }
+        if (song.artwork_url != null) {
+            json.set_string_member ("artwork", song.artwork_url);
+        }
+
+        return json;
+    }
+
+    private static Objects.Song song_from_json (Json.Object json) {
+        return new Objects.Song () {
+            id = json.get_string_member_with_default ("id", ""),
+            catalog_id = optional_string (json, "catalog"),
+            title = json.get_string_member_with_default ("title", ""),
+            artist = optional_string (json, "artist"),
+            album = optional_string (json, "album"),
+            artwork_url = optional_string (json, "artwork"),
+            duration_ms = json.get_int_member_with_default ("duration", 0),
+            track_number = (int) json.get_int_member_with_default ("track", 0),
+            disc_number = (int) json.get_int_member_with_default ("disc", 0)
+        };
+    }
+
+    private static string? optional_string (Json.Object json, string member) {
+        string value = json.get_string_member_with_default (member, "");
+        return value != "" ? value : null;
     }
 
     private void on_bridge_event (string name, Json.Object? data) {
