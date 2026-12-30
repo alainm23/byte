@@ -2,6 +2,7 @@ sources = [
   'main.vala',
   'Application.vala',
   'MainWindow.vala',
+  'Dialogs/NewPlaylist.vala',
   'Objects/Album.vala',
   'Objects/Artist.vala',
   'Objects/LyricLine.vala',

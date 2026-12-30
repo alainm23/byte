@@ -100,19 +100,26 @@ public class Byte.Widgets.SongMenu : Object {
                 () => player.set_song_favorite (song, !favorite)
             ));
 
+            var target_song = song;
+            playlists_box.append (item (_("New Playlist…"), "list-add-symbolic", () => {
+                new Dialogs.NewPlaylist (target_song).present (widget);
+            }));
+
             var playlists = database.get_editable_playlists ();
             if (playlists.length > 0) {
-                foreach (var target in playlists) {
-                    playlists_box.append (item (target.name, null, () => add_to_playlist.begin (song, target)));
-                }
-
-                var playlists_item = new MenuItem (_("Add to Playlist"), "view-list-symbolic") {
-                    arrow = true,
-                    autohide = false
-                };
-                playlists_item.activate_item.connect (() => stack.visible_child_name = "playlists");
-                library_section.add (playlists_item);
+                playlists_box.append (new MenuSeparator ());
             }
+
+            foreach (var target in playlists) {
+                playlists_box.append (item (target.name, null, () => add_to_playlist.begin (song, target)));
+            }
+
+            var playlists_item = new MenuItem (_("Add to Playlist"), "view-list-symbolic") {
+                arrow = true,
+                autohide = false
+            };
+            playlists_item.activate_item.connect (() => stack.visible_child_name = "playlists");
+            library_section.add (playlists_item);
         }
         sections.add (library_section);
 

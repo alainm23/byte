@@ -362,6 +362,14 @@ public class Byte.Engine : Object {
         return lyrics.get_string_member ("ttml");
     }
 
+    public async Json.Object? create_playlist (string name, string description, string? song_id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.createPlaylist(%s, %s, %s)".printf (
+            to_js_string (name), to_js_string (description), song_id != null ? to_js_string (song_id) : "null"
+        ), 30);
+
+        return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
+    }
+
     public async void add_to_playlist (string playlist_id, string song_id) throws Error {
         yield run_bridge ("window.__byteBridge.addToPlaylist(%s, %s)".printf (
             to_js_string (playlist_id), to_js_string (song_id)

@@ -533,6 +533,33 @@ public class Byte.Services.Database : Object {
         favorites_changed ();
     }
 
+    public void add_playlist (Objects.Playlist playlist) {
+        if (!is_opened) {
+            return;
+        }
+
+        Sqlite.Statement stmt;
+        sql = """
+            INSERT OR REPLACE INTO Playlists (id, name, description, artwork_url, date_added, position, can_edit)
+            VALUES ($id, $name, $description, $artwork_url, $date_added, $position, $can_edit);
+        """;
+        db.prepare_v2 (sql, sql.length, out stmt);
+        set_parameter_str (stmt, "$id", playlist.id);
+        set_parameter_str (stmt, "$name", playlist.name);
+        set_parameter_str (stmt, "$description", playlist.description);
+        set_parameter_str (stmt, "$artwork_url", playlist.artwork_url);
+        set_parameter_str (stmt, "$date_added", playlist.date_added);
+        set_parameter_int (stmt, "$position", playlist.position);
+        set_parameter_int (stmt, "$can_edit", playlist.can_edit ? 1 : 0);
+
+        if (stmt.step () != Sqlite.DONE) {
+            warning ("Error: %d: %s", db.errcode (), db.errmsg ());
+            return;
+        }
+
+        playlists_changed ();
+    }
+
     public void replace_playlists (GenericArray<Objects.Playlist> playlists) {
         if (!is_opened) {
             return;
