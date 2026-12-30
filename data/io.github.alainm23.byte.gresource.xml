@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/io/github/alainm23/byte">
     <file alias="stylesheet.css" compressed="true">resources/stylesheet/stylesheet.css</file>
+    <file alias="metainfo.xml" preprocess="xml-stripblanks">io.github.alainm23.byte.metainfo.xml.in</file>
     <file alias="apple-music.png">resources/icons/apple-music.png</file>
   </gresource>
   <gresource prefix="/io/github/alainm23/byte/icons/scalable/actions">

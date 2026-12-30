@@ -291,16 +291,22 @@ public class Byte.MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_about () {
-        var dialog = new Adw.AboutDialog () {
-            application_name = _("Byte"),
-            application_icon = Byte.Config.APPLICATION_ID,
-            developer_name = "Alain",
-            developers = { "Alain" },
-            version = Byte.Config.VERSION,
-            license_type = Gtk.License.GPL_3_0,
-            comments = _("A small and fast player for Apple Music. Byte is not affiliated with Apple.")
-        };
+        Adw.AboutDialog dialog;
+        if (Byte.Config.PROFILE == "development") {
+            dialog = new Adw.AboutDialog () {
+                application_name = "Byte",
+                version = Byte.Config.VERSION,
+                license_type = Gtk.License.GPL_3_0
+            };
+        } else {
+            dialog = new Adw.AboutDialog.from_appdata ("/io/github/alainm23/byte/metainfo.xml", Byte.Config.VERSION);
+        }
 
+        dialog.application_icon = Byte.Config.APPLICATION_ID;
+        dialog.developer_name = "Alain";
+        dialog.developers = { "Alain" };
+        dialog.website = "https://github.com/alainm23/byte";
+        dialog.issue_url = "https://github.com/alainm23/byte/issues";
         dialog.present (this);
     }
 

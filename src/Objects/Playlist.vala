@@ -12,6 +12,17 @@ public class Byte.Objects.Playlist : Object {
     public int position { get; set; default = 0; }
     public bool can_edit { get; set; default = false; }
 
+    private string? _search_key = null;
+    public string search_key {
+        get {
+            if (_search_key == null) {
+                _search_key = TextSearch.normalize ("%s %s".printf (name, description ?? ""));
+            }
+
+            return _search_key;
+        }
+    }
+
     public static Playlist? from_json (Json.Object json, int position) {
         string? id = get_string (json, "id");
         var attributes = get_object (json, "attributes");
