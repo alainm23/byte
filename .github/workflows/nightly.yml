@@ -40,6 +40,8 @@ jobs:
         uses: crazy-max/ghaction-import-gpg@v6
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          # Cached in the agent, since the build has no pinentry to ask for it.
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
 
       - name: Build
         uses: andyholmes/flatter@main
