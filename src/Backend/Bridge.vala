@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 38;
+  const VERSION = 40;
 
   // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
   // and the song stalls with the whole track buffered. Byte never plays videos itself.
@@ -64,6 +64,8 @@ namespace Byte {
         id: String(item.id),
         title: item.title || (item.attributes && item.attributes.name) || '',
         artist: item.artistName || (item.attributes && item.attributes.artistName) || '',
+        album: item.albumName || (item.attributes && item.attributes.albumName) || '',
+        catalogId: item.playParams && item.playParams.catalogId ? String(item.playParams.catalogId) : null,
         durationMs: item.playbackDuration || (item.attributes && item.attributes.durationInMillis) || 0,
         artwork: artworkUrl(item)
       });
@@ -323,6 +325,31 @@ namespace Byte {
         throw e;
       }
     },
+    // index is the item's place in the whole queue, as in queueSnapshot.
+    async removeQueueItem(index) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const queue = mk.queue;
+      if (!queue || typeof queue.remove !== 'function') throw new Error('The queue cannot remove items');
+      queue.remove(index);
+      return queueSnapshot(mk);
+    },
+
+    // playNext inserts right after the current item, which shifts the moved item down by one,
+    // so it is removed afterwards: a failed playNext leaves the queue as it was.
+    async moveQueueItemNext(index) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const queue = mk.queue;
+      const item = queue && queue.items && queue.items[index];
+      if (!item) throw new Error('No queue item at ' + index);
+      if (typeof queue.remove !== 'function') throw new Error('The queue cannot remove items');
+      const id = (item.playParams && item.playParams.catalogId) || item.id;
+      await mk.playNext({ songs: [String(id)] });
+      queue.remove(index + 1);
+      return queueSnapshot(mk);
+    },
+
     async jumpTo(index) {
       const mk = instance();
       if (!mk) throw new Error('MusicKit is not ready');

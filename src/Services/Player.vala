@@ -655,6 +655,34 @@ public class Byte.Services.Player : Object {
         });
     }
 
+    public void remove_from_queue (Objects.QueueItem item) {
+        engine.remove_queue_item.begin (item.index, (obj, res) => {
+            try {
+                var data = engine.remove_queue_item.end (res);
+                if (data != null) {
+                    update_queue (data);
+                }
+            } catch (Error e) {
+                warning ("Removing %s from the queue failed: %s", item.title, e.message);
+                error (_("Could not remove from the queue"));
+            }
+        });
+    }
+
+    public void move_to_next (Objects.QueueItem item) {
+        engine.move_queue_item_next.begin (item.index, (obj, res) => {
+            try {
+                var data = engine.move_queue_item_next.end (res);
+                if (data != null) {
+                    update_queue (data);
+                }
+            } catch (Error e) {
+                warning ("Moving %s in the queue failed: %s", item.title, e.message);
+                error (_("Could not move the song"));
+            }
+        });
+    }
+
     public void jump_to (Objects.QueueItem item) {
         engine.jump_to.begin (item.index, (obj, res) => {
             try {
@@ -746,7 +774,6 @@ public class Byte.Services.Player : Object {
 
             root.set_string_member ("kind", "songs");
             root.set_array_member ("songs", songs);
-            root.set_double_member ("position", position);
             if (source_playlist != null) {
                 root.set_string_member ("playlist", source_playlist.id);
             }
@@ -818,8 +845,8 @@ public class Byte.Services.Player : Object {
             album = song.album ?? "";
             artwork_url = song.artwork_url;
             duration = song.duration_ms / 1000.0;
-            restored_position = root.get_double_member_with_default ("position", 0).clamp (0, duration);
-            position = restored_position;
+            restored_position = 0;
+            position = 0;
 
             string playlist_id = root.get_string_member_with_default ("playlist", "");
             source_playlist = playlist_id != "" ? Services.Database.get_default ().get_playlist (playlist_id) : null;

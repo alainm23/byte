@@ -11,6 +11,7 @@ public class Byte.Widgets.SongMenu : Object {
     public Objects.Song? song { get; set; default = null; }
     public Objects.Playlist? playlist { get; set; default = null; }
     public bool show_play { get; set; default = true; }
+    public Objects.QueueItem? queue_item { get; set; default = null; }
     public bool go_to_artist { get; set; default = true; }
     public bool go_to_album { get; set; default = true; }
 
@@ -79,8 +80,21 @@ public class Byte.Widgets.SongMenu : Object {
 
         if (show_play) {
             var play_section = new GenericArray<Gtk.Widget> ();
-            play_section.add (item (_("Play"), "media-playback-start-symbolic", () => player.play_song (song)));
-            play_section.add (item (_("Play Next"), "media-skip-forward-symbolic", () => player.play_next (song)));
+            var queue_target = queue_item;
+            play_section.add (item (_("Play"), "media-playback-start-symbolic", () => {
+                if (queue_target != null) {
+                    player.jump_to (queue_target);
+                } else {
+                    player.play_song (song);
+                }
+            }));
+            play_section.add (item (_("Play Next"), "media-skip-forward-symbolic", () => {
+                if (queue_target != null) {
+                    player.move_to_next (queue_target);
+                } else {
+                    player.play_next (song);
+                }
+            }));
             play_section.add (item (_("Add to Queue"), "view-list-bullet-symbolic",
                 () => player.add_to_queue (song)));
             sections.add (play_section);
@@ -140,6 +154,13 @@ public class Byte.Widgets.SongMenu : Object {
         sections.add (share_section);
 
         var remove_section = new GenericArray<Gtk.Widget> ();
+        if (queue_item != null) {
+            var queue_target = queue_item;
+            var remove_item = item (_("Remove from Queue"), "list-remove-symbolic",
+                () => player.remove_from_queue (queue_target));
+            remove_item.destructive = true;
+            remove_section.add (remove_item);
+        }
         if (signed_in && playlist != null && playlist.can_edit) {
             var target = playlist;
             var remove_item = item (_("Remove from Playlist"), "list-remove-symbolic",

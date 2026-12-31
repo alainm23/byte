@@ -411,6 +411,16 @@ public class Byte.Engine : Object {
         yield run_bridge ("window.__byteBridge.queueSong(%s, %s)".printf (to_js_string (id), next ? "true" : "false"));
     }
 
+    public async Json.Object? remove_queue_item (int index) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.removeQueueItem(%d)".printf (index));
+        return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
+    }
+
+    public async Json.Object? move_queue_item_next (int index) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.moveQueueItemNext(%d)".printf (index));
+        return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
+    }
+
     public async void jump_to (int index) throws Error {
         yield run_bridge ("window.__byteBridge.jumpTo(%d)".printf (index));
     }
