@@ -5,6 +5,7 @@
 
 public class Byte.NowPlayingView : Adw.Bin {
     private const int ARTWORK_SIZE = 240;
+    private const int SIDE_MARGIN = 18;
     private const int COLOR_SAMPLE_SIZE = 16;
     private const uint SEEK_DELAY_MS = 150;
     private const int64 SEEK_HOLD_USEC = 1000000;
@@ -161,8 +162,6 @@ public class Byte.NowPlayingView : Adw.Bin {
         queue_button.add_css_class ("flat");
 
         var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 18) {
-            margin_start = 18,
-            margin_end = 18,
             margin_top = 12,
             margin_bottom = 18
         };
@@ -221,6 +220,10 @@ public class Byte.NowPlayingView : Adw.Bin {
         box.append (progress_box);
         box.append (controls_box);
         box.append (extras_box);
+
+        foreach (var widget in new Gtk.Widget[] { more_button, artwork_page, progress_box, controls_box, extras_box }) {
+            set_side_margins (widget);
+        }
 
         player.notify["favorite"].connect (update_favorite_button);
         player.notify["can-favorite"].connect (update_favorite_button);
@@ -288,12 +291,18 @@ public class Byte.NowPlayingView : Adw.Bin {
         lyrics_view.active = lyrics_button.active;
     }
 
+    private static void set_side_margins (Gtk.Widget widget) {
+        widget.margin_start = SIDE_MARGIN;
+        widget.margin_end = SIDE_MARGIN;
+    }
+
     private Gtk.Widget build_lyrics_page () {
         lyrics_view = new Byte.LyricsView ();
 
         var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
         page.append (build_compact_header ());
         page.append (lyrics_view);
+        set_side_margins (page);
 
         return page;
     }
@@ -373,8 +382,13 @@ public class Byte.NowPlayingView : Adw.Bin {
         }, "list");
         queue_stack.add_named (empty_label, "empty");
 
+        var compact_header = build_compact_header ();
+        set_side_margins (compact_header);
+        set_side_margins (queue_label);
+        set_side_margins (empty_label);
+
         var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
-        page.append (build_compact_header ());
+        page.append (compact_header);
         page.append (queue_label);
         page.append (queue_stack);
 
