@@ -182,6 +182,42 @@ public class Byte.Services.Database : Object {
             artist, album);
     }
 
+    public void add_song (Objects.Song song) {
+        if (!is_opened) {
+            return;
+        }
+
+        Sqlite.Statement stmt;
+        sql = """
+            INSERT OR REPLACE INTO Songs (id, catalog_id, title, artist, album, duration_ms,
+                track_number, disc_number, artwork_url, date_added, position, release_date, favorite)
+            VALUES ($id, $catalog_id, $title, $artist, $album, $duration_ms,
+                $track_number, $disc_number, $artwork_url, $date_added, $position, $release_date, $favorite);
+        """;
+        db.prepare_v2 (sql, sql.length, out stmt);
+        set_parameter_str (stmt, "$id", song.id);
+        set_parameter_str (stmt, "$catalog_id", song.catalog_id);
+        set_parameter_str (stmt, "$title", song.title);
+        set_parameter_str (stmt, "$artist", song.artist);
+        set_parameter_str (stmt, "$album", song.album);
+        set_parameter_int64 (stmt, "$duration_ms", song.duration_ms);
+        set_parameter_int (stmt, "$track_number", song.track_number);
+        set_parameter_int (stmt, "$disc_number", song.disc_number);
+        set_parameter_str (stmt, "$artwork_url", song.artwork_url);
+        set_parameter_str (stmt, "$date_added", song.date_added);
+        set_parameter_int (stmt, "$position", song.position);
+        set_parameter_str (stmt, "$release_date", song.release_date);
+        set_parameter_int (stmt, "$favorite", song.favorite ? 1 : 0);
+
+        if (stmt.step () != Sqlite.DONE) {
+            warning ("Error: %d: %s", db.errcode (), db.errmsg ());
+            return;
+        }
+
+        load_favorites ();
+        songs_changed ();
+    }
+
     public void replace_songs (GenericArray<Objects.Song> songs) {
         if (!is_opened) {
             return;

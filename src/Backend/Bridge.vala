@@ -10,7 +10,7 @@
 namespace Byte {
     public const string BRIDGE_JS = """
 (() => {
-  const VERSION = 37;
+  const VERSION = 38;
 
   // The page loops decorative motion videos. Without a GPU, decoding them starves the renderer
   // and the song stalls with the whole track buffered. Byte never plays videos itself.
@@ -492,6 +492,34 @@ namespace Byte {
       } catch (e) {
         return fetchAll(mk, '/v1/me/library/songs', { include: 'albums' }, progress);
       }
+    },
+
+    // Apple adds a song to the library in the background, so its library copy can take a few
+    // seconds to exist. Reads go through apiRequest because api.music() caches them.
+    async librarySong(catalogId) {
+      const mk = instance();
+      if (!mk) throw new Error('MusicKit is not ready');
+      const storefront = mk.storefrontId || 'us';
+      const read = async (path) => {
+        const response = await apiRequest(mk, path, 'GET');
+        return response.ok ? response.json() : null;
+      };
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+        const catalog = await read('/v1/catalog/' + storefront + '/songs/' + encodeURIComponent(catalogId)
+          + '?relate=library');
+        const song = catalog && catalog.data && catalog.data[0];
+        const library = song && song.relationships && song.relationships.library
+          && song.relationships.library.data && song.relationships.library.data[0];
+        if (!library) continue;
+
+        const result = await read('/v1/me/library/songs/' + encodeURIComponent(library.id) + '?include=albums');
+        const item = result && result.data && result.data[0];
+        if (item) return item;
+      }
+
+      return null;
     },
 
     async libraryPlaylists() {

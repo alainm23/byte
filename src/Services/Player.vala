@@ -560,6 +560,50 @@ public class Byte.Services.Player : Object {
         return "https://music.apple.com/%s/song/%s".printf (engine.storefront, catalog_id);
     }
 
+    private async void store_library_song (string catalog_id, Objects.Song song) {
+        var database = Services.Database.get_default ();
+        string added_at = new DateTime.now_utc ().format_iso8601 ();
+        int position = database.get_songs_count ();
+
+        var provisional = new Objects.Song () {
+            id = catalog_id,
+            catalog_id = catalog_id,
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            duration_ms = song.duration_ms,
+            track_number = song.track_number,
+            disc_number = song.disc_number,
+            artwork_url = song.artwork_url,
+            release_date = song.release_date,
+            date_added = added_at,
+            position = position
+        };
+        database.add_song (provisional);
+
+        Objects.Song? library_song = null;
+        try {
+            var json = yield engine.fetch_library_song (catalog_id);
+            if (json != null) {
+                library_song = Objects.Song.from_json (json, position);
+            }
+        } catch (Error e) {
+            warning ("Reading the library copy of %s failed: %s", song.title, e.message);
+        }
+
+        if (library_song == null) {
+            warning ("The library copy of %s is not available yet", song.title);
+            return;
+        }
+
+        library_song.catalog_id = library_song.catalog_id ?? catalog_id;
+        library_song.artwork_url = library_song.artwork_url ?? song.artwork_url;
+        library_song.date_added = added_at;
+
+        database.remove_song (catalog_id);
+        database.add_song (library_song);
+    }
+
     public void add_to_library (Objects.Song song) {
         string catalog_id = song.catalog_id ?? song.id;
 
@@ -568,6 +612,7 @@ public class Byte.Services.Player : Object {
                 engine.add_song.end (res);
                 Services.Database.get_default ().mark_added (catalog_id);
                 info (_("Added to Library"));
+                store_library_song.begin (catalog_id, song);
             } catch (Error e) {
                 warning ("Adding %s to the library failed: %s", song.title, e.message);
                 error (_("Could not add to the library"));

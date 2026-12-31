@@ -394,6 +394,11 @@ public class Byte.Engine : Object {
         ));
     }
 
+    public async Json.Object? fetch_library_song (string catalog_id) throws Error {
+        var node = yield run_bridge ("window.__byteBridge.librarySong(%s)".printf (to_js_string (catalog_id)), 30);
+        return node != null && node.get_node_type () == Json.NodeType.OBJECT ? node.get_object () : null;
+    }
+
     public async void add_song (string catalog_id) throws Error {
         yield run_bridge ("window.__byteBridge.addSong(%s)".printf (to_js_string (catalog_id)));
     }
