@@ -4,11 +4,6 @@
  */
 
 public class Byte.NowPlayingView : Adw.Bin {
-    private const int ARTWORK_SIZE = 240;
-    private const int SIDE_MARGIN = 18;
-    private const int COLOR_SAMPLE_SIZE = 16;
-    private const uint SEEK_DELAY_MS = 150;
-    private const int64 SEEK_HOLD_USEC = 1000000;
 
     private Services.Player player;
     private Gtk.Scale progress_scale;
@@ -40,7 +35,7 @@ public class Byte.NowPlayingView : Adw.Bin {
             Gdk.Display.get_default (), color_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
         );
 
-        var artwork = new Widgets.Artwork (ARTWORK_SIZE);
+        var artwork = new Widgets.Artwork (240);
         artwork.add_css_class ("large");
 
         var title_label = new Gtk.Label (null) {
@@ -101,7 +96,10 @@ public class Byte.NowPlayingView : Adw.Bin {
         time_box.append (elapsed_label);
         time_box.append (remaining_label);
 
-        var progress_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        var progress_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
+            margin_start = 16,
+            margin_end = 16
+        };
         progress_box.append (progress_scale);
         progress_box.append (time_box);
 
@@ -129,7 +127,9 @@ public class Byte.NowPlayingView : Adw.Bin {
         repeat_button = build_control_button ("media-playlist-repeat-symbolic", _("Repeat"), 16);
 
         var controls_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
-            halign = Gtk.Align.CENTER
+            halign = Gtk.Align.CENTER,
+            margin_start = 16,
+            margin_end = 16
         };
         controls_box.append (shuffle_button);
         controls_box.append (previous_button);
@@ -137,7 +137,10 @@ public class Byte.NowPlayingView : Adw.Bin {
         controls_box.append (next_button);
         controls_box.append (repeat_button);
 
-        var artwork_page = new Gtk.Box (Gtk.Orientation.VERTICAL, 18);
+        var artwork_page = new Gtk.Box (Gtk.Orientation.VERTICAL, 18) {
+            margin_start = 16,
+            margin_end = 16
+        };
         artwork_page.append (artwork);
         artwork_page.append (info_box);
 
@@ -175,6 +178,8 @@ public class Byte.NowPlayingView : Adw.Bin {
             icon_name = "view-more-symbolic",
             popover = song_menu.popover,
             halign = Gtk.Align.END,
+            margin_start = 16,
+            margin_end = 16,
             tooltip_text = _("More")
         };
         more_button.add_css_class ("flat");
@@ -210,7 +215,9 @@ public class Byte.NowPlayingView : Adw.Bin {
         // and sit symmetric under the play button whatever their label lengths.
         var extras_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 24) {
             halign = Gtk.Align.CENTER,
-            homogeneous = true
+            homogeneous = true,
+            margin_start = 16,
+            margin_end = 16
         };
         extras_box.append (queue_button);
         extras_box.append (lyrics_button);
@@ -221,9 +228,6 @@ public class Byte.NowPlayingView : Adw.Bin {
         box.append (controls_box);
         box.append (extras_box);
 
-        foreach (var widget in new Gtk.Widget[] { more_button, artwork_page, progress_box, controls_box, extras_box }) {
-            set_side_margins (widget);
-        }
 
         player.notify["favorite"].connect (update_favorite_button);
         player.notify["can-favorite"].connect (update_favorite_button);
@@ -291,18 +295,15 @@ public class Byte.NowPlayingView : Adw.Bin {
         lyrics_view.active = lyrics_button.active;
     }
 
-    private static void set_side_margins (Gtk.Widget widget) {
-        widget.margin_start = SIDE_MARGIN;
-        widget.margin_end = SIDE_MARGIN;
-    }
-
     private Gtk.Widget build_lyrics_page () {
-        lyrics_view = new Byte.LyricsView ();
+        lyrics_view = new Byte.LyricsView () {
+            margin_start = 16,
+            margin_end = 16
+        };
 
         var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
         page.append (build_compact_header ());
         page.append (lyrics_view);
-        set_side_margins (page);
 
         return page;
     }
@@ -335,7 +336,10 @@ public class Byte.NowPlayingView : Adw.Bin {
         compact_labels.append (compact_title);
         compact_labels.append (compact_artist);
 
-        var compact_header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+        var compact_header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12) {
+            margin_start = 16,
+            margin_end = 16
+        };
         compact_header.append (compact_artwork);
         compact_header.append (compact_labels);
 
@@ -345,7 +349,9 @@ public class Byte.NowPlayingView : Adw.Bin {
     private Gtk.Widget build_queue_page () {
         queue_label = new Gtk.Label (null) {
             xalign = 0,
-            margin_top = 6
+            margin_top = 6,
+            margin_start = 16,
+            margin_end = 16
         };
         queue_label.add_css_class ("overline");
         queue_label.add_css_class ("dimmed");
@@ -369,7 +375,9 @@ public class Byte.NowPlayingView : Adw.Bin {
 
         var empty_label = new Gtk.Label (_("Nothing up next")) {
             valign = Gtk.Align.START,
-            margin_top = 24
+            margin_top = 24,
+            margin_start = 16,
+            margin_end = 16
         };
         empty_label.add_css_class ("dimmed");
 
@@ -382,13 +390,8 @@ public class Byte.NowPlayingView : Adw.Bin {
         }, "list");
         queue_stack.add_named (empty_label, "empty");
 
-        var compact_header = build_compact_header ();
-        set_side_margins (compact_header);
-        set_side_margins (queue_label);
-        set_side_margins (empty_label);
-
         var page = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
-        page.append (compact_header);
+        page.append (build_compact_header ());
         page.append (queue_label);
         page.append (queue_stack);
 
@@ -464,7 +467,7 @@ public class Byte.NowPlayingView : Adw.Bin {
 
     private bool on_seek (Gtk.ScrollType scroll, double value) {
         double target = value.clamp (0, double.max (player.duration, 0));
-        hold_position_until = get_monotonic_time () + SEEK_HOLD_USEC;
+        hold_position_until = get_monotonic_time () + 1000000;
         update_time_labels (target);
 
         // Dragging emits many values; only the last one is sent to MusicKit.
@@ -472,7 +475,7 @@ public class Byte.NowPlayingView : Adw.Bin {
             Source.remove (seek_timeout_id);
         }
 
-        seek_timeout_id = Timeout.add (SEEK_DELAY_MS, () => {
+        seek_timeout_id = Timeout.add (150, () => {
             seek_timeout_id = 0;
             player.seek (target);
             return false;
@@ -549,7 +552,7 @@ public class Byte.NowPlayingView : Adw.Bin {
         }
 
         var cache = Services.ArtworkCache.get_default ();
-        cache.load.begin (url, COLOR_SAMPLE_SIZE, (obj, res) => {
+        cache.load.begin (url, 16, (obj, res) => {
             var texture = cache.load.end (res);
             if (color_url != url) {
                 return;
